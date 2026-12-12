@@ -263,6 +263,9 @@ class ManagedGrokTests(unittest.TestCase):
         self.client.list_api_keys.return_value = OCIResponse(200, {}, SimpleNamespace(items=[]), None)
 
     def test_apply_prepares_profile_and_launch_uses_key_without_prompt(self):
+        standard_config = self.home / ".grok/config.toml"
+        standard_config.parent.mkdir()
+        standard_config.write_text('[cli]\nchannel = "unified"\n[models]\ndefault = "grok-4.7"\n')
         created_key = SimpleNamespace(id=self.created.id, display_name=self.settings["key_name"])
         self.client.list_api_keys.side_effect = [
             OCIResponse(200, {}, SimpleNamespace(items=[]), None),
@@ -271,10 +274,14 @@ class ManagedGrokTests(unittest.TestCase):
         with mock.patch.object(sys, "argv", ["apex-grok", "--prepare"]), mock.patch("builtins.print") as log:
             self.launcher.main()
         log.assert_called_once_with("updated")
-        profile = (self.directory / "config.toml").read_text()
+        runtime_config = self.directory / "config.toml"
+        self.assertTrue(runtime_config.is_symlink())
+        self.assertEqual(runtime_config.resolve(), standard_config.resolve())
+        profile = standard_config.read_text()
         self.assertIn(self.settings["project_id"], profile)
         self.assertIn("/openai/v1", profile)
         settings = tomllib.loads(profile)
+        self.assertEqual(settings["cli"]["channel"], "unified")
         self.assertEqual(settings["models"]["default"], "oci-grok")
         self.assertCountEqual(settings["models"]["allowed_models"], settings["model"])
         self.assertEqual(
@@ -287,6 +294,7 @@ class ManagedGrokTests(unittest.TestCase):
             self.assertTrue(entry["supports_reasoning_effort"])
             self.assertEqual(entry["extra_headers"]["OpenAI-Project"], self.settings["project_id"])
         self.assertNotIn("test-only-api-key", profile)
+        self.assertFalse(self.launcher.configure_managed(self.directory, self.settings))
         self.assertEqual(stat.S_IMODE((self.directory / "api-key.json").stat().st_mode), 0o600)
         self.assertEqual(self.client.create_api_key.call_args.args[0].compartment_id,
                          self.settings["compartment_id"])
@@ -303,7 +311,7 @@ class ManagedGrokTests(unittest.TestCase):
     def test_grok_47_defaults_to_high_when_no_effort_is_set(self):
         self.directory.mkdir(parents=True)
         self.launcher.write_profile(
-            self.directory, self.settings["region"], self.settings["project_id"],
+            self.directory / "config.toml", self.settings["region"], self.settings["project_id"],
             self.settings["model"], "openai/v1",
         )
         settings = tomllib.loads((self.directory / "config.toml").read_text())
@@ -347,6 +355,12 @@ class TerraformTests(unittest.TestCase):
         provision_source = (ROOT / "provisioning.tf").read_text().split("locals {", 1)[1].split("\n# Only the dedicated", 1)[0]
         provision_source = "locals {" + provision_source
         provision_source = provision_source.replace("oci_database_autonomous_database.lab.id", '"ocid1.autonomousdatabase.example"')
+        provision_source = provision_source.replace(
+            "oci_database_autonomous_database.lab.connection_urls[0].apex_url", '"https://apex.example.test/"'
+        ).replace(
+            "oci_database_autonomous_database.lab.connection_urls[0].sql_dev_web_url",
+            '"https://db.example.test/ords/sql-developer"'
+        )
         (cls.fixture / "provision-locals.tf").write_text(provision_source)
         acl_source = (ROOT / "database.tf").read_text().split('\nresource "oci_database_autonomous_database"')[0]
         acl_source = acl_source.replace("oci_core_instance.dev.public_ip", '"192.0.2.50"')
@@ -486,6 +500,8 @@ locals {
         self.run_tf("plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1", "-var=use_always_free=false")
         result = self.run_tf("console", "-var=region=ap-osaka-1", text_input="local.home_region\n")
         self.assertEqual(json.loads(result.stdout), "ap-tokyo-1")
+        result = self.run_tf("console", "-var=region=ap-osaka-1", text_input="local.vm_config.region\n")
+        self.assertEqual(json.loads(result.stdout), "ap-osaka-1")
 
     def test_always_free_accepts_home_region(self):
         self.run_tf("plan", "-input=false", "-lock=false", "-var=region=ap-tokyo-1", "-var=use_always_free=true")
@@ -594,6 +610,37 @@ output "name" { value = local.effective_adb_name }
 
 
 class SqlclTests(unittest.TestCase):
+    def test_opc_home_contains_the_workspace_link_and_connection_details(self):
+        tools = yaml.safe_load((ROOT / "playbooks/tools.yml").read_text())
+        tasks = yaml.safe_load((ROOT / "playbooks/site.yml").read_text())[0]["tasks"]
+        check = next(task for task in tools if task["name"] == "Check for an existing APEX workspace entry in the home directory")
+        link = next(task for task in tools if task["name"] == "Link the APEX workspace from the home directory")
+        details = next(task for task in tasks if task["name"] == "Write the ADB connection details in the opc home directory")
+        for task in (link["ansible.builtin.file"], details["ansible.builtin.copy"]):
+            task.pop("owner")
+            task.pop("group")
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            workspace = home / "projects/apex-study"
+            workspace.mkdir(parents=True)
+            config = {
+                "dev_home": folder, "region": "ap-osaka-1", "adb_name": "apexla1a2b3c4d",
+                "adb_ocid": "ocid1.autonomousdatabase.example", "auto_wallet": True, "initialize_apex": True,
+                "apex_workspace": "APEXLAB", "apex_schema": "APEXLAB", "apex_user": "APEXLAB",
+                "apex_url": "https://apex.example.test/", "database_actions_url": "https://db.example.test/",
+                "adb_admin_password": "OnlyTestPassword72!",
+            }
+            result = self.run_play(home, [check, link, details], config)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((home / "apex-study").is_symlink())
+            self.assertEqual((home / "apex-study").resolve(), workspace.resolve())
+            report = home / "adb-connection.txt"
+            self.assertEqual(stat.S_IMODE(report.stat().st_mode), 0o600)
+            for expected in ("ap-osaka-1", "apexla1a2b3c4d_low", ".adb/wallet.zip", "adb-connect APEXLAB",
+                             config["apex_url"], config["database_actions_url"]):
+                self.assertIn(expected, report.read_text())
+            self.assertNotIn(config["adb_admin_password"], report.read_text())
+
     def test_jdk_package_install_reuses_package_and_stops_on_failure(self):
         tools = yaml.safe_load((ROOT / "playbooks/tools.yml").read_text())
         install = next(task for task in tools if task["name"] == "Install Oracle JDK 21 headless from the OCI repository")
@@ -973,6 +1020,11 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(names, set(schema["variables"]))
         grouped = [name for group in schema["variableGroups"] for name in group["variables"]]
         self.assertCountEqual(grouped, list(names))
+        placement = next(group for group in schema["variableGroups"] if group["title"] == "配置先")
+        self.assertIn("region", placement["variables"])
+        self.assertTrue(schema["variables"]["region"]["required"])
+        self.assertEqual(schema["variables"]["region"]["type"], "oci:identity:region:name")
+        self.assertTrue(schema["variables"]["region"].get("visible", True))
 
 
 if __name__ == "__main__":

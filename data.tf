@@ -26,6 +26,13 @@ locals {
 resource "terraform_data" "guardrails" {
   lifecycle {
     precondition {
+      condition = anytrue([
+        for subscription in data.oci_identity_region_subscriptions.tenancy.region_subscriptions :
+        subscription.region_name == var.region && subscription.state == "READY"
+      ])
+      error_message = "Compute・ADBの配置先には、このテナンシで利用可能な購読済みリージョンを選択してください。"
+    }
+    precondition {
       condition     = !var.initialize_apex || var.create_wallet_iam
       error_message = "APEX自動初期化にはWallet自動取得が必要です。手動Wallet構成ではinitialize_apexもfalseにしてください。"
     }

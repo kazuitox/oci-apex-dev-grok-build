@@ -5,18 +5,20 @@ resource "tls_private_key" "provisioner" {
 locals {
   rm_subnet_cidr = cidrsubnet(var.vcn_cidr, 8, 1)
   vm_config = {
-    adb_ocid          = oci_database_autonomous_database.lab.id
-    adb_name          = lower(local.effective_adb_name)
-    region            = var.region
-    auto_wallet       = var.create_wallet_iam
-    initialize_apex   = var.initialize_apex
-    apex_schema       = "APEXLAB"
-    apex_workspace    = "APEXLAB"
-    apex_user         = "APEXLAB"
-    grok_version      = var.grok_version
-    sqlcl_version     = "26.2.2.233.1901"
-    sqlcl_url         = "https://download.oracle.com/otn_software/java/sqldeveloper/sqlcl-26.2.2.233.1901.zip"
-    oracle_skills_url = "https://github.com/oracle/skills.git"
+    adb_ocid             = oci_database_autonomous_database.lab.id
+    adb_name             = lower(local.effective_adb_name)
+    apex_url             = oci_database_autonomous_database.lab.connection_urls[0].apex_url
+    database_actions_url = oci_database_autonomous_database.lab.connection_urls[0].sql_dev_web_url
+    region               = var.region
+    auto_wallet          = var.create_wallet_iam
+    initialize_apex      = var.initialize_apex
+    apex_schema          = "APEXLAB"
+    apex_workspace       = "APEXLAB"
+    apex_user            = "APEXLAB"
+    grok_version         = var.grok_version
+    sqlcl_version        = "26.2.2.233.1901"
+    sqlcl_url            = "https://download.oracle.com/otn_software/java/sqldeveloper/sqlcl-26.2.2.233.1901.zip"
+    oracle_skills_url    = "https://github.com/oracle/skills.git"
     # Verified main commit. Never depend on the upstream default branch or a moving HEAD.
     oracle_skills_revision = "b94ccf4dec34b27859c2378fa71ba2bad884f2fe"
   }

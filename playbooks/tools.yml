@@ -246,3 +246,18 @@
     group: opc
     mode: "0644"
     force: false
+
+- name: Check for an existing APEX workspace entry in the home directory
+  ansible.builtin.stat:
+    path: "{{ dev_home }}/apex-study"
+    follow: false
+  register: home_workspace
+
+- name: Link the APEX workspace from the home directory
+  ansible.builtin.file:
+    src: "{{ dev_home }}/projects/apex-study"
+    dest: "{{ dev_home }}/apex-study"
+    state: link
+    owner: opc
+    group: opc
+  when: not home_workspace.stat.exists

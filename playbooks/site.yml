@@ -170,6 +170,32 @@
       ansible.builtin.import_tasks: apex.yml
       when: initialize_apex | bool
 
+    - name: Write the ADB connection details in the opc home directory
+      ansible.builtin.copy:
+        content: |
+          Autonomous Database connection
+          Region: {{ region }}
+          Database: {{ adb_name }}
+          Database OCID: {{ adb_ocid }}
+          TNS service: {{ adb_name }}_low
+          Wallet: {{ dev_home }}/.adb/wallet.zip
+          {% if not (auto_wallet | bool) %}
+          Wallet setup: Download the instance wallet and copy it to the path above (mode 0600).
+          {% endif %}
+          {% if initialize_apex | bool %}
+          APEX workspace: {{ apex_workspace }}
+          Database schema: {{ apex_schema }}
+          APEX username: {{ apex_user }}
+          SQLcl: adb-connect {{ apex_schema }}
+          {% endif %}
+          SQLcl (ADMIN): adb-connect ADMIN
+          APEX URL: {{ apex_url }}
+          Database Actions URL: {{ database_actions_url }}
+        dest: "{{ dev_home }}/adb-connection.txt"
+        owner: opc
+        group: opc
+        mode: "0600"
+
     - name: Install the managed Grok Build inference settings
       ansible.builtin.copy:
         src: ../grok.json

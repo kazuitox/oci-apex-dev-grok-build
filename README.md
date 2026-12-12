@@ -87,10 +87,10 @@ SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIを
 
 [![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fkazuitox%2Foci-apex-dev-grok-build%2Farchive%2Frefs%2Fheads%2Fmain.zip)
 
-1. 配置先リージョンと既存のコンパートメントを選びます。大阪で有料構成を使用する場合は `ap-osaka-1`、`use_always_free = false` とします。Always Freeを選ぶ場合のみホームリージョンを使用します。どの配置先でも、テナンシのChicago（`us-chicago-1`）リージョンへのサブスクリプションが必要です。実行者には、選択したコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
+1. OCI コンソールを配置先リージョンに切り替えます。大阪で有料構成を使用する場合は `ap-osaka-1`、`use_always_free = false` とします。Always Freeを選ぶ場合のみホームリージョンを使用します。どの配置先でも、テナンシのChicago（`us-chicago-1`）リージョンへのサブスクリプションが必要です。
 2. 上のボタンでスタックの作成画面を開きます。ボタンは GitHub の `main` ブランチの ZIP を取得します。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apexlang-grok-build.zip` を使います。
 3. Terraform は 1.5.x を選びます。GitHub の ZIP の作業ディレクトリは `oci-apex-dev-grok-build-main` です。スクリプトで作成した ZIP を使う場合は、ZIP のルートを選びます。
-4. 次の値を入力します。テナンシOCID・リージョンはResource Managerが設定します。
+4. 「Compute・ADB の配置リージョン」で、コンソールと同じリージョンを選びます。そのリージョンの可用性ドメインと Oracle Linux Arm64 イメージを指定し、既存のコンパートメントを選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
 5. **Plan**で確認し、**Apply**します。ApplyログにAnsibleのTASKとPLAY RECAPが表示されます。VMのセットアップ後、TerraformがこのVM用の API キーを確認し、推論権限を作成します。
 
 ### Folderを選択する場合
@@ -103,6 +103,7 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、`schema.yaml
 
 | 入力 | 指定内容 |
 | --- | --- |
+| Compute・ADB の配置リージョン | VM、ADB、ネットワーク、Resource Manager の Private Endpoint に共通。Grok Build の推論先は Chicago 固定 |
 | コンパートメント | ネットワーク、VM、ADB、Generative AI Project・API キーを配置する既存コンパートメント |
 | Always Free構成を使用する | **大阪で有料利用する場合は無効（false）**。有効時はホームリージョンのみ |
 | 名前接頭辞（Prefix） | 既定 `apexlang`。ADBの自動名にも使用。IAMポリシー名にはスタックごとに異なる識別子を付加。既存スタックの更新では維持 |
@@ -299,7 +300,9 @@ SQLcl・Wallet・TCP 1522の確認後に、VM上で以下を順番に実行し�
 
 ### Grok Buildへ渡す作業ディレクトリとAGENTS.md
 
-1.4.7から、Ansibleが `/home/opc/projects/apex-study` と、その中の `AGENTS.md` をopc所有で配置します。配布元は [apex-study/AGENTS.md](apex-study/AGENTS.md) です。このファイルには、Wallet・SQLcl・ADBの接続情報の確認方法、APEXlangスキル、Workspace/スキーマの準備、アプリ生成・編集・検証・インポートの手順を記載しています。DB名は `/etc/apexlang/config.json` から取得し、パスワードや特定デプロイのOCIDは埋め込みません。
+Ansible が `/home/opc/projects/apex-study` と、その中の `AGENTS.md` を opc 所有で配置します。ホーム直下の `~/apex-study` からも同じ作業ディレクトリに移動できます。配布元は [apex-study/AGENTS.md](apex-study/AGENTS.md) です。
+
+`~/adb-connection.txt` には、今回の ADB のリージョン、DB 名、OCID、SQLcl の接続コマンド、TNS サービス名、Wallet の場所、APEX と Database Actions の URL が入ります。APEX 自動初期化を有効にした場合は Workspace と開発用ユーザーも記載します。SQLcl は `adb-connect APEXLAB` または `adb-connect ADMIN` で起動し、パスワードは端末のプロンプトで入力します。
 
 1.5.0ではAPEXLABの初期設定をAnsibleで実行します。準備完了は現在のADBに対応する `apex-ready.json` とApply結果で確認し、別環境の成功を流用しません。アプリ・SQLcl保存接続は作成しません。既存アプリは実ファイルで判断します。
 
@@ -416,7 +419,7 @@ commit;
 ### Grok Buildの自動設定と動作確認
 
 1. ApplyでTerraformが選択した既存コンパートメントにProjectを作成します。Ansibleから起動するVM上のヘルパーがインスタンスプリンシパルでAPIキーを発行し、Grok BuildにProject OCIDを設定します。Terraformはキーのメタデータからこのスタックのキーを特定し、そのキーのOCIDにResponses APIの権限を付けます。[OracleのAPIキー権限設定](https://docs.oracle.com/en-us/iaas/Content/generative-ai/add-api-permission.htm)
-2. VMに `opc` でSSHして `apex-grok` を実行します。Project OCID、モデル、APIキーの入力は不要です。VM上の `~/.local/share/apexlang/grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。新規セッションは **Grok 4.7 (high)** で始まります。推論レベルは起動後に Grok Build のモデル選択画面で切り替えられます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference#model-id)
+2. VMに `opc` でSSHして `apex-grok` を実行します。標準の `~/.grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。APEX 用の Grok ホームは同じ TOML を参照します。新規セッションは **Grok 4.7 (high)** で始まり、起動後に Grok Build のモデル選択画面でほかのレベルに切り替えられます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference)
 3. APIキーの実値はVMの `opc` 専用ファイル（権限 `0600`）に保持し、Grok Buildの環境変数に渡します。Terraform state、RMの出力・ログ、Grok Buildの `config.toml` には含めません。有効期限後の起動時は、同じAPIキーのシークレットを再生成します。
 4. 手動設定済みのVMにも、同じスタックの構成ZIPを更新してPlan・Applyすると自動設定が反映されます。その後は通常どおり `apex-grok` を実行します。従来の手動発行キーは、他で使われていないことを確認してからOCIで失効させてください。
 

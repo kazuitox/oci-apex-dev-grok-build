@@ -9,6 +9,7 @@ version: "1.5.1"
 variableGroups:
   - title: 配置先
     variables:
+      - region
       - compartment_ocid
       - use_always_free
       - name_prefix
@@ -35,14 +36,15 @@ variableGroups:
     visible: false
     variables:
       - tenancy_ocid
-      - region
 variables:
   tenancy_ocid:
     type: string
     visible: false
   region:
     type: oci:identity:region:name
-    visible: false
+    title: Compute・ADB の配置リージョン
+    description: Compute、ADB、ネットワークを同じリージョンに配置します。Grok Build の推論先は Chicago 固定です。
+    required: true
   compartment_ocid:
     type: oci:identity:compartment:id
     title: リソースを配置する既存コンパートメント
@@ -157,6 +159,7 @@ variables:
 outputGroups:
   - title: 接続先と初期確認
     outputs:
+      - deployment_region
       - ssh_command
       - vm_public_ip
       - apex_url
@@ -172,6 +175,9 @@ outputGroups:
       - grok_start_command
       - provisioning_status
 outputs:
+  deployment_region:
+    type: string
+    title: Compute・ADB の配置リージョン
   ssh_command:
     type: copyableString
     title: SSH接続コマンド

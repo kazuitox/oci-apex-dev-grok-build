@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 import oci
+import tomlkit
 
 MANAGED_CONFIG = Path("/etc/apexlang/grok.json")
 
@@ -31,7 +32,7 @@ def write_private_file(path, content):
     return True
 
 
-def write_profile(directory, region, project, model, endpoint):
+def write_profile(path, region, project, model, endpoint):
     if not re.fullmatch(r"[a-z]{2}-[a-z0-9-]+-[1-9][0-9]*", region):
         sys.exit("Invalid OCI region")
     if not re.fullmatch(r"ocid1\.generativeaiproject\.oc1\.[a-z0-9-]*\.[a-zA-Z0-9]+", project):
@@ -68,14 +69,41 @@ supports_backend_search = false
 supports_reasoning_effort = true
 reasoning_effort = "{effort}"
 '''
-    return write_private_file(directory / "config.toml", content)
+    if path.exists():
+        config = tomlkit.parse(path.read_text())
+        profile = tomlkit.parse(content)
+        for section, entries in profile.items():
+            if section not in config:
+                config[section] = entries
+                continue
+            for name, value in entries.items():
+                config[section][name] = value
+        content = tomlkit.dumps(config)
+    return write_private_file(path, content)
+
+
+def configure_managed(directory, settings):
+    # Keep the existing Grok home for sessions and use the standard user config.
+    standard_path = (Path.home() / ".grok/config.toml").resolve()
+    standard_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    changed = write_profile(
+        standard_path, settings["region"], settings["project_id"], settings["model"], "openai/v1",
+    )
+    runtime_path = directory / "config.toml"
+    if runtime_path.resolve() == standard_path:
+        return changed
+    with tempfile.TemporaryDirectory(dir=directory) as temporary:
+        link = Path(temporary) / "config.toml"
+        link.symlink_to(standard_path)
+        link.replace(runtime_path)
+    return True
 
 
 def configure_manually(directory):
     region = input("OCI Generative AI region [us-chicago-1]: ").strip() or "us-chicago-1"
     project = input("Generative AI project OCID: ").strip()
     model = input("OCI model ID [xai.grok-4.7]: ").strip() or "xai.grok-4.7"
-    write_profile(directory, region, project, model, "20231130/actions/v1")
+    write_profile(directory / "config.toml", region, project, model, "20231130/actions/v1")
 
 
 def key_client(region):
@@ -178,10 +206,7 @@ def main():
                 return
             if MANAGED_CONFIG.exists():
                 settings = json.loads(MANAGED_CONFIG.read_text())
-                profile_changed = write_profile(
-                    directory, settings["region"], settings["project_id"], settings["model"],
-                    "openai/v1",
-                )
+                profile_changed = configure_managed(directory, settings)
                 key, key_changed = managed_key(directory, settings, args.prepare)
                 if args.prepare:
                     print("updated" if profile_changed or key_changed else "ready")

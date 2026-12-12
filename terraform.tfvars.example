@@ -1,6 +1,7 @@
 # Resource Managerではschema.yamlの入力フォームを使用します。
 # このファイルは入力値の説明用です。実際のパスワード・鍵は記載していません。
-# Resource Managerが tenancy_ocid / compartment_ocid / region を設定します。
+# Resource Managerのフォームで既存コンパートメントと配置リージョンを選びます。
+region               = "ap-osaka-1" # Compute・ADB共通。Grok Buildの推論先はChicago固定。
 name_prefix          = "apexlang"
 use_always_free      = false # 大阪等の非ホームリージョンで有料構成を使う場合。
 availability_domain  = "<選択した可用性ドメイン>"

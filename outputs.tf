@@ -7,6 +7,10 @@ output "vm_public_ip" {
   value = oci_core_instance.dev.public_ip
 }
 
+output "deployment_region" {
+  value = var.region
+}
+
 output "adb_ocid" {
   value = oci_database_autonomous_database.lab.id
 }

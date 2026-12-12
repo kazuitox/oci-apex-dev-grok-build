@@ -3,7 +3,7 @@
 ## 最初に守る作業方針
 
 日本語で回答する。ユーザーの要件からAPEXlangのソースを生成・編集・検証する。
-作業の起点はVM上の `/home/opc/projects/apex-study`。アプリはその配下に置く。
+作業の起点はVM上の `/home/opc/projects/apex-study`。ホーム直下の `~/apex-study` からも移動できる。アプリはその配下に置く。ADBの接続先とSQLclの起動方法は `~/adb-connection.txt` で確認する。
 **基本の順序は、RMデプロイ（APEX初期設定・接続確認、OCI Generative AIの設定を含む）→ アプリ作成。**
 ユーザーが現在の環境で初回準備を完了したと報告している場合、同じ準備を聞き直したり再実施させたりしない。
 Grok Build自身によるひな形生成・構文検証は `sql -L /nolog` で行える。保存済みSQLcl接続やGrok Buildが扱うDBパスワードはこの工程では不要。
