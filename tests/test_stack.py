@@ -269,7 +269,7 @@ class ManagedGrokTests(unittest.TestCase):
         self.assertIn(self.settings["project_id"], profile)
         self.assertIn("/openai/v1", profile)
         settings = tomllib.loads(profile)
-        self.assertEqual(settings["models"]["default"], "oci-grok-xhigh")
+        self.assertEqual(settings["models"]["default"], "oci-grok")
         self.assertCountEqual(settings["models"]["allowed_models"], settings["model"])
         self.assertEqual(
             {alias: entry["reasoning_effort"] for alias, entry in settings["model"].items()},

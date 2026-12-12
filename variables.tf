@@ -140,17 +140,6 @@ variable "grok_version" {
   }
 }
 
-variable "grok_reasoning_effort" {
-  type        = string
-  default     = "high"
-  nullable    = false
-  description = "Grok Buildの新規セッションで使用する既定の推論レベル。"
-  validation {
-    condition     = contains(["low", "medium", "high", "xhigh"], var.grok_reasoning_effort)
-    error_message = "Grokの推論レベルには low、medium、high、xhigh のいずれかを指定してください。"
-  }
-}
-
 variable "provision_revision" {
   type        = string
   default     = "1"

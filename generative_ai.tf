@@ -1,11 +1,10 @@
 locals {
   grok_region = "us-chicago-1"
   grok_config = {
-    region           = local.grok_region
-    model            = "xai.grok-4.7"
-    reasoning_effort = var.grok_reasoning_effort
-    compartment_id   = oci_identity_compartment.grok.id
-    project_id       = oci_generative_ai_project.grok.id
+    region         = local.grok_region
+    model          = "xai.grok-4.7"
+    compartment_id = oci_identity_compartment.grok.id
+    project_id     = oci_generative_ai_project.grok.id
   }
 }
 

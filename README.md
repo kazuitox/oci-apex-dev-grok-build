@@ -116,7 +116,6 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、`schema.yaml
 | Wallet自動取得IAM | 通常は有効。Dynamic Group/Policy作成権限がない場合は無効にして手動配置 |
 | APEX自動初期化 | 既定は有効。APEXLABのDBユーザー・Workspace・APEXユーザーを作成し、共通パスワードを設定。手動Walletの場合は無効にする |
 | Grok Buildバージョン | 既定 `latest`。必要なら公式配布の固定バージョン |
-| Grok Buildの推論レベル | 既定 `high`。必要に応じて `low`、`medium`、`high`、`xhigh` から選択 |
 | Ansible再実行番号 | 既定 `1`。成功済みの同じ設定を再実行したいときに変更 |
 
 接続元CIDRの入力は必須で、IPv6と不正なCIDRを拒否します。`0.0.0.0/0` も指定でき、その場合はVMのSSH（TCP 22）とADBの公開エンドポイントを全IPv4からアクセス可能にします。検証後は接続元を絞ったCIDRへ戻し、Plan/ApplyでSecurity ListとADB ACLを更新してください。自宅等のグローバルIPが変わった場合も、同様にスタック変数を更新してください。
@@ -417,7 +416,7 @@ commit;
 ### Grok Buildの自動設定と動作確認
 
 1. ApplyでTerraformがProjectと権限を作成します。Ansibleから起動するVM上のヘルパーが、インスタンスプリンシパルでGenerative AI APIキーを発行し、Grok BuildのプロファイルにProject OCIDを設定します。キーの発行元とResponses APIのアクセス先は専用の子コンパートメントに限定します。[OracleのAPIキー権限設定](https://docs.oracle.com/en-us/iaas/Content/generative-ai/add-api-permission.htm)
-2. VMに `opc` でSSHして `apex-grok` を実行します。Project OCID、モデル、APIキーの入力は不要です。VM上の `~/.local/share/apexlang/grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。新規セッションは既定で **Grok 4.7 (high)** を使い、Grok Build のモデル選択画面で他のレベルに切り替えられます。スタック変数で別の推論レベルを指定すると、そのレベルが新規セッションの既定になります。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference#model-id)
+2. VMに `opc` でSSHして `apex-grok` を実行します。Project OCID、モデル、APIキーの入力は不要です。VM上の `~/.local/share/apexlang/grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。新規セッションは **Grok 4.7 (high)** で始まります。推論レベルは起動後に Grok Build のモデル選択画面で切り替えられます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference#model-id)
 3. APIキーの実値はVMの `opc` 専用ファイル（権限 `0600`）に保持し、Grok Buildの環境変数に渡します。Terraform state、RMの出力・ログ、Grok Buildの `config.toml` には含めません。有効期限後の起動時に新しいキーを発行します。
 4. 手動設定済みのVMにも、同じスタックの構成ZIPを更新してPlan・Applyすると自動設定が反映されます。その後は通常どおり `apex-grok` を実行します。従来の手動発行キーは、他で使われていないことを確認してからOCIで失効させてください。
 

@@ -30,7 +30,6 @@ variableGroups:
   - title: 開発ツール
     variables:
       - grok_version
-      - grok_reasoning_effort
       - provision_revision
   - title: Resource Managerの自動設定
     visible: false
@@ -143,12 +142,6 @@ variables:
     description: latestまたは公式インストーラーで提供される固定バージョンを指定。
     default: latest
     required: true
-  grok_reasoning_effort:
-    type: enum
-    title: Grok Buildの推論レベル
-    description: 新規セッションの既定値。高いレベルほど応答まで時間がかかる場合があります。
-    enum: [low, medium, high, xhigh]
-    default: high
   initialize_apex:
     type: boolean
     title: APEXLABのスキーマ・Workspace・APEXユーザーを自動作成

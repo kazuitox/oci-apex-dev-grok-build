@@ -31,15 +31,14 @@ def write_private_file(path, content):
     return True
 
 
-def write_profile(directory, region, project, model, endpoint, reasoning_effort=None):
+def write_profile(directory, region, project, model, endpoint):
     if not re.fullmatch(r"[a-z]{2}-[a-z0-9-]+-[1-9][0-9]*", region):
         sys.exit("Invalid OCI region")
     if not re.fullmatch(r"ocid1\.generativeaiproject\.oc1\.[a-z0-9-]*\.[a-zA-Z0-9]+", project):
         sys.exit("Enter a commercial OCI Generative AI project OCID")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model):
         sys.exit("Invalid model ID")
-    default_profile = "oci-grok"
-    profiles = {None: default_profile}
+    profiles = {None: "oci-grok"}
     if model == "xai.grok-4.7":
         profiles = {
             "low": "oci-grok-low",
@@ -47,14 +46,11 @@ def write_profile(directory, region, project, model, endpoint, reasoning_effort=
             "high": "oci-grok",
             "xhigh": "oci-grok-xhigh",
         }
-        default_profile = profiles.get(reasoning_effort or "high")
-        if default_profile is None:
-            sys.exit("Invalid Grok reasoning effort")
     content = f'''[models]
-default = "{default_profile}"
-session_summary = "{default_profile}"
-image_description = "{default_profile}"
-web_search = "{default_profile}"
+default = "oci-grok"
+session_summary = "oci-grok"
+image_description = "oci-grok"
+web_search = "oci-grok"
 allowed_models = {json.dumps(list(profiles.values()))}
 '''
     for effort, profile in profiles.items():
@@ -171,7 +167,7 @@ def main():
                 settings = json.loads(MANAGED_CONFIG.read_text())
                 profile_changed = write_profile(
                     directory, settings["region"], settings["project_id"], settings["model"],
-                    "openai/v1", reasoning_effort=settings.get("reasoning_effort"),
+                    "openai/v1",
                 )
                 key, key_changed = managed_key(directory, settings, args.prepare)
                 if args.prepare:
