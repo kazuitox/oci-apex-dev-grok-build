@@ -1,4 +1,6 @@
 """Local checks without OCI calls. State persistence also uses the cached Random provider."""
+from datetime import datetime, timedelta, timezone
+from importlib.machinery import SourceFileLoader
 import importlib.util
 import gzip
 import io
@@ -11,6 +13,7 @@ import stat
 import sys
 import subprocess
 import tempfile
+import tomllib
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -20,6 +23,7 @@ import zlib
 import hcl2
 import yaml
 from oci._vendor.requests import Response as SDKHTTPResponse
+from oci.response import Response as OCIResponse
 from urllib3.response import HTTPResponse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -226,6 +230,96 @@ class PackageTests(unittest.TestCase):
                 self.assertIn("schema.yaml", archive.namelist())
                 for name in archive.namelist():
                     self.assertNotIn(canary.encode(), archive.read(name))
+
+
+class ManagedGrokTests(unittest.TestCase):
+    def setUp(self):
+        loader = SourceFileLoader("apex_grok", str(ROOT / "vm/apex-grok"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        self.launcher = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.launcher)
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.directory = self.home / ".local/share/apexlang/grok"
+        self.settings = {
+            "region": "us-chicago-1",
+            "model": "xai.grok-4.7",
+            "reasoning_effort": "xhigh",
+            "project_id": "ocid1.generativeaiproject.oc1.us-chicago-1.example",
+            "compartment_id": "ocid1.compartment.oc1..example",
+        }
+        config = self.home / "grok.json"
+        config.write_text(json.dumps(self.settings))
+        self.enterContext(mock.patch.object(self.launcher, "MANAGED_CONFIG", config))
+        self.enterContext(mock.patch.object(Path, "home", return_value=self.home))
+        self.enterContext(mock.patch.object(self.launcher.os, "umask"))
+        self.client = self.enterContext(mock.patch.object(self.launcher, "key_client")).return_value
+        self.created = SimpleNamespace(id="key-new", keys=[SimpleNamespace(
+            key_name="grok-build", key="test-only-api-key",
+            time_expiry=datetime.now(timezone.utc) + timedelta(days=89),
+        )])
+        self.client.create_api_key.return_value.data = self.created
+        self.client.list_api_keys.__name__ = "list_api_keys"
+        self.client.list_api_keys.return_value = OCIResponse(200, {}, SimpleNamespace(items=[]), None)
+
+    def test_apply_prepares_profile_and_launch_uses_key_without_prompt(self):
+        with mock.patch.object(sys, "argv", ["apex-grok", "--prepare"]), mock.patch("builtins.print") as log:
+            self.launcher.main()
+        log.assert_called_once_with("updated")
+        profile = (self.directory / "config.toml").read_text()
+        self.assertIn(self.settings["project_id"], profile)
+        self.assertIn("/openai/v1", profile)
+        settings = tomllib.loads(profile)
+        self.assertEqual(settings["models"]["default"], "oci-grok-xhigh")
+        self.assertCountEqual(settings["models"]["allowed_models"], settings["model"])
+        self.assertEqual(
+            {alias: entry["reasoning_effort"] for alias, entry in settings["model"].items()},
+            {"oci-grok-low": "low", "oci-grok-medium": "medium", "oci-grok": "high",
+             "oci-grok-xhigh": "xhigh"},
+        )
+        for entry in settings["model"].values():
+            self.assertEqual(entry["model"], "xai.grok-4.7")
+            self.assertTrue(entry["supports_reasoning_effort"])
+            self.assertEqual(entry["extra_headers"]["OpenAI-Project"], self.settings["project_id"])
+        self.assertNotIn("test-only-api-key", profile)
+        self.assertEqual(stat.S_IMODE((self.directory / "api-key.json").stat().st_mode), 0o600)
+        self.assertEqual(self.client.create_api_key.call_args.args[0].compartment_id,
+                         self.settings["compartment_id"])
+        with (
+            mock.patch.object(sys, "argv", ["apex-grok"]),
+            mock.patch.object(self.launcher.os, "chdir"),
+            mock.patch.object(self.launcher.os, "execve") as launch,
+            mock.patch.object(self.launcher.getpass, "getpass", side_effect=AssertionError),
+        ):
+            self.launcher.main()
+        self.client.create_api_key.assert_called_once()
+        self.assertEqual(launch.call_args.args[2]["OCI_GENAI_API_KEY"], "test-only-api-key")
+
+    def test_grok_47_defaults_to_high_when_no_effort_is_set(self):
+        self.directory.mkdir(parents=True)
+        self.launcher.write_profile(
+            self.directory, self.settings["region"], self.settings["project_id"],
+            self.settings["model"], "openai/v1",
+        )
+        settings = tomllib.loads((self.directory / "config.toml").read_text())
+        self.assertEqual(settings["models"]["default"], "oci-grok")
+        self.assertEqual(settings["model"]["oci-grok"]["reasoning_effort"], "high")
+
+    def test_expired_key_is_replaced_and_only_this_projects_old_key_is_deleted(self):
+        self.directory.mkdir(parents=True)
+        expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+        (self.directory / "api-key.json").write_text(json.dumps({
+            "project_id": self.settings["project_id"], "expires_at": expires_at.isoformat(),
+            "key_id": "expired", "secret": "expired-test-secret",
+        }))
+        name = self.launcher.key_display_name(self.settings["project_id"])
+        self.client.list_api_keys.return_value.data.items = [
+            SimpleNamespace(id="expired", display_name=name),
+            SimpleNamespace(id=self.created.id, display_name=name),
+            SimpleNamespace(id="unrelated", display_name="other-key"),
+        ]
+        self.assertEqual(self.launcher.managed_key(self.directory, self.settings, False),
+                         ("test-only-api-key", True))
+        self.client.delete_api_key.assert_called_once_with("expired")
 
 
 class TerraformTests(unittest.TestCase):

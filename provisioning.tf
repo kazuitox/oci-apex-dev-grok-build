@@ -81,10 +81,11 @@ data "oci_resourcemanager_private_endpoint_reachable_ip" "vm" {
 
 # A failed provisioner taints this terraform_data resource, never the VM.
 resource "terraform_data" "configure" {
-  depends_on = [oci_identity_policy.wallet]
+  depends_on = [oci_identity_policy.wallet, terraform_data.grok_key_cleanup]
   triggers_replace = {
     instance    = oci_core_instance.dev.id
     config      = sha256(jsonencode(local.vm_config))
+    grok        = sha256(jsonencode(local.grok_config))
     files       = sha256(join("", [for name in local.provision_files : filesha256("${path.module}/${name}")]))
     revision    = var.provision_revision
     credentials = var.initialize_apex ? sha256(var.adb_admin_password) : "disabled"
@@ -124,6 +125,10 @@ resource "terraform_data" "configure" {
   provisioner "file" {
     content     = jsonencode(local.vm_config)
     destination = "/home/opc/apexlang-provision/config.json"
+  }
+  provisioner "file" {
+    content     = jsonencode(local.grok_config)
+    destination = "/home/opc/apexlang-provision/grok.json"
   }
   provisioner "remote-exec" {
     inline = ["umask 077; install -m 600 /dev/null /home/opc/apexlang-provision/bootstrap-secrets.json"]

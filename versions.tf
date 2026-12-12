@@ -27,3 +27,8 @@ provider "oci" {
   alias  = "home"
   region = local.home_region
 }
+
+provider "oci" {
+  alias  = "grok"
+  region = local.grok_region
+}

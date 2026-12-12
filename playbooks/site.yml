@@ -78,6 +78,27 @@
     - name: Install development tools
       ansible.builtin.import_tasks: tools.yml
 
+    - name: Install the managed Grok Build inference settings
+      ansible.builtin.copy:
+        src: ../grok.json
+        dest: /etc/apexlang/grok.json
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Prepare the managed Grok Build profile and OCI API key
+      become: true
+      become_user: opc
+      ansible.builtin.command:
+        argv: ["{{ app_dir }}/apex-grok", --prepare]
+      environment:
+        HOME: "{{ dev_home }}"
+      register: grok_setup
+      until: grok_setup.rc == 0
+      retries: 20
+      delay: 15
+      changed_when: "'updated' in grok_setup.stdout_lines"
+
     - name: Verify installed tool versions
       ansible.builtin.command:
         argv: "{{ item }}"

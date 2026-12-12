@@ -4,7 +4,7 @@
 
 Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開発VMとAPEX付きADBを作成します。
 
-開発VM上のGrok BuildからOCI Generative AIのResponses APIを呼びます。既定のプロファイル `oci-grok` は、Chicagoの `xai.grok-4.7` を `https://inference.generativeai.us-chicago-1.oci.oraclecloud.com/20231130/actions/v1` 経由で呼び出します。OCI Generative AIは推論リクエストをxAIへ転送します。初期構築には外部配布サイトへのアクセスも必要です。[モデルと処理場所](https://docs.oracle.com/en-us/iaas/Content/generative-ai/model-endpoint-regions.htm)
+開発VM上のGrok Buildから、ChicagoのOCI Generative AI Responses APIで `xai.grok-4.7` を呼び出す構成です。ProjectとAPIキーはResource ManagerのApplyで準備し、VMにSSHして `apex-grok` を実行すると使えます。OCI Generative AIは推論リクエストをxAIへ転送します。[OracleのGrok 4.7モデル情報](https://docs.oracle.com/en-us/iaas/Content/generative-ai/x-ai-grok-4-7.htm)
 
 ## 構成
 
@@ -16,6 +16,7 @@ Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開�
 | VCN | 既定10.60.0.0/16、VM用Public Subnet 10.60.0.0/24、RM用Private Subnet 10.60.1.0/24 |
 | ネットワーク | Internet Gateway、Route Table、専用Security List、Resource Manager Private Endpoint |
 | IAM（任意） | 対象VMだけを含むDynamic Group、当該ADBのWallet取得だけを許可するPolicy。作成APIはホームリージョンへ送信 |
+| OCI Generative AI | 専用の子コンパートメントとIAM Policy、ChicagoのProjectとAPIキー |
 | VMのツール | Oracle JDK 21 AArch64、SQLcl 26.2.2.233.1901、Grok Build CLI、Node.js 22、Git、Python 3.11、OCI SDK |
 | VM構成処理 | Ansible Core 2.19.8をVM上で実行。タスク進捗とPLAY RECAPをRMのApplyログへ表示 |
 | APEX初期設定 | 既定でAnsibleがDBユーザー・Workspace・APEX画面用ユーザーを `APEXLAB` で作成。初期パスワードはRMのADB ADMINと同じ |
@@ -62,7 +63,7 @@ Security Listはstatefulです。ADB用ポートをVMの着信ルールに追加
 
 有料構成は通常のTransaction Processingの最小サイズを使用します。ホームリージョン以外ではVMとBoot Volumeも通常課金の対象です。[ADBのECPU・ストレージ最小値](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-compute-models.html)
 
-VM・ADB・VCNは指定リージョンへ作成し、Dynamic GroupとPolicyの管理APIだけホームリージョンへ送ります。ホームリージョンはリージョン購読情報から自動取得します。[OCIのIAMとホームリージョン](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingregions.htm)
+VM・ADB・VCNは指定リージョン、Generative AIのProjectとAPIキーはChicagoに作成します。コンパートメント・Dynamic Group・Policyの管理APIはホームリージョンへ送ります。ホームリージョンはリージョン購読情報から自動取得します。[OCIのIAMとホームリージョン](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingregions.htm)
 
 ### Always Freeを選ぶ場合
 
@@ -86,7 +87,7 @@ SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIを
 
 [![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fkazuitox%2Foci-apex-dev-grok-build%2Farchive%2Frefs%2Fheads%2Fmain.zip)
 
-1. 配置先リージョンを選び、既存のコンパートメントを用意します。大阪で有料構成を使用する場合は `ap-osaka-1`、`use_always_free = false` とします。Always Freeを選ぶ場合のみホームリージョンを使用します。
+1. 配置先リージョンを選び、既存のコンパートメントを用意します。大阪で有料構成を使用する場合は `ap-osaka-1`、`use_always_free = false` とします。Always Freeを選ぶ場合のみホームリージョンを使用します。どの配置先でも、テナンシのChicago（`us-chicago-1`）リージョンへのサブスクリプションと、専用の子コンパートメント・IAM Policy・Generative AI Projectを管理する権限が必要です。
 2. 上のボタンでスタックの作成画面を開きます。ボタンは GitHub の `main` ブランチの ZIP を取得します。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apexlang-grok-build.zip` を使います。
 3. Terraform は 1.5.x を選びます。GitHub の ZIP の作業ディレクトリは `oci-apex-dev-grok-build-main` です。スクリプトで作成した ZIP を使う場合は、ZIP のルートを選びます。
 4. 次の値を入力します。テナンシOCID・リージョンはResource Managerが設定します。
@@ -115,6 +116,7 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、`schema.yaml
 | Wallet自動取得IAM | 通常は有効。Dynamic Group/Policy作成権限がない場合は無効にして手動配置 |
 | APEX自動初期化 | 既定は有効。APEXLABのDBユーザー・Workspace・APEXユーザーを作成し、共通パスワードを設定。手動Walletの場合は無効にする |
 | Grok Buildバージョン | 既定 `latest`。必要なら公式配布の固定バージョン |
+| Grok Buildの推論レベル | 既定 `high`。必要に応じて `low`、`medium`、`high`、`xhigh` から選択 |
 | Ansible再実行番号 | 既定 `1`。成功済みの同じ設定を再実行したいときに変更 |
 
 接続元CIDRの入力は必須で、IPv6と不正なCIDRを拒否します。`0.0.0.0/0` も指定でき、その場合はVMのSSH（TCP 22）とADBの公開エンドポイントを全IPv4からアクセス可能にします。検証後は接続元を絞ったCIDRへ戻し、Plan/ApplyでSecurity ListとADB ACLを更新してください。自宅等のグローバルIPが変わった場合も、同様にスタック変数を更新してください。
@@ -248,7 +250,7 @@ apexlang-status
 ### 初回準備からアプリ作成までの順序
 
 1. **RMでデプロイ**し、Applyの成功を確認する。既定の `initialize_apex = true` では下記のDB・APEX初期設定も完了してから成功になります。
-2. **VMでOCI Generative AIの初回設定**を行い、`/home/opc/projects/apex-study` で `apex-grok` を起動する。
+2. VMに `opc` でSSHし、`apex-grok` を実行する。Apply時に設定したProjectとAPIキーで起動する。
 3. **Grok Buildでアプリを作成**する。AGENTS.mdの情報でソースを生成・検証し、DBへ反映する段階で開発用DB接続を使う。アプリ自体やSQLcl保存接続は配備時に作成しない。
 4. **ブラウザでアプリを確認**する。WorkspaceをWebで事前作成する操作は不要。
 
@@ -412,12 +414,12 @@ commit;
 
 このAPIはWorkspaceを指定スキーマに関連付ける処理です。DBユーザーの作成や、APEX画面へログインする開発者アカウントの準備は別に扱います。[ADD_WORKSPACE API](https://docs.oracle.com/en/database/oracle/apex/26.1/aeapi/ADD_WORKSPACE-Procedure.html)
 
-### OCI推論の初回設定と動作確認
+### Grok Buildの自動設定と動作確認
 
-1. OCI Generative AIで対象リージョンのProjectを作成し、OCIDを控えます。Generative AI APIキーを作成し、対象Projectとモデルで推論できるIAMポリシーを設定します。[Projectの使い方](https://docs.oracle.com/en-us/iaas/Content/generative-ai/use-project.htm) / [キーの権限設定](https://docs.oracle.com/en-us/iaas/Content/generative-ai/create-api-key.htm)
-2. VMにopcでSSHし、`apex-grok` を実行します。初回のみリージョン（既定Chicago）、同リージョンのProject OCID、モデルID（既定 `xai.grok-4.7`）を入力します。APIキーは非表示で入力し、起動するCLIの環境変数に渡します。RM変数や設定ファイルには保存しません。
-3. 最初は「APEXlangスキルを使い、SQLclのバージョンを確認してください」と依頼し、ツール実行結果を確認します。その後、上記のタスク管理アプリの例でひな形生成・構文検証を試してください。
-4. 前版で初回設定済みの場合は、同じスタックの構成ZIPを更新してPlan・Applyした後、VMで `apex-grok --configure` を一度実行して新しい既定値を選んでください。通常起動では保存済みの設定を使います。推論設定の変更は `apex-grok --configure` で行います。設定先は専用の `~/.local/share/apexlang/grok/config.toml` です。401/403ならキー・IAM・Projectを、404ならリージョンとモデルの組み合わせを確認してください。[Grokのモデル設定](https://docs.grok.com/build/settings/reference)
+1. ApplyでTerraformがProjectと権限を作成します。Ansibleから起動するVM上のヘルパーが、インスタンスプリンシパルでGenerative AI APIキーを発行し、Grok BuildのプロファイルにProject OCIDを設定します。キーの発行元とResponses APIのアクセス先は専用の子コンパートメントに限定します。[OracleのAPIキー権限設定](https://docs.oracle.com/en-us/iaas/Content/generative-ai/add-api-permission.htm)
+2. VMに `opc` でSSHして `apex-grok` を実行します。Project OCID、モデル、APIキーの入力は不要です。VM上の `~/.local/share/apexlang/grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。新規セッションは既定で **Grok 4.7 (high)** を使い、Grok Build のモデル選択画面で他のレベルに切り替えられます。スタック変数で別の推論レベルを指定すると、そのレベルが新規セッションの既定になります。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference#model-id)
+3. APIキーの実値はVMの `opc` 専用ファイル（権限 `0600`）に保持し、Grok Buildの環境変数に渡します。Terraform state、RMの出力・ログ、Grok Buildの `config.toml` には含めません。有効期限後の起動時に新しいキーを発行します。
+4. 手動設定済みのVMにも、同じスタックの構成ZIPを更新してPlan・Applyすると自動設定が反映されます。その後は通常どおり `apex-grok` を実行します。従来の手動発行キーは、他で使われていないことを確認してからOCIで失効させてください。
 
 Oracle公式スキルの配置先は `~/.local/share/oracle-skills/apex/apexlang` です。全体をcloneしているため、スキルに必要な補助ファイルも利用できます。ツールのバージョンはApplyログと `/var/lib/apexlang/tool-versions.txt` に記録します。スキルの取得コミットはApplyログと `/var/lib/apexlang/oracle-skills-commit.txt` に記録します。
 
@@ -476,7 +478,7 @@ apex import -input ./studyapp
 - **A1容量不足**：`Out of host capacity` は別ADを選択してPlan/Applyするか、容量の空きを待ちます。別AD・別イメージへの変更はVM置換になるため、Planで確認してください。
 - **Wallet取得失敗**：Applyログで失敗タスクを確認し、IAM反映、対象ADB OCIDに対するWallet取得権限、稼働状態、Internet Gateway経路とHTTPS送信を確認して再Applyします。例外全文やWalletパスワードはログへ出しません。
 - **ADBへの接続失敗**：`1522`への送信ルール、Internet Gatewayルート、VMの現在の公開IP /32を含むADB ACL、Wallet、DBユーザー名を確認します。APEXの403等ではブラウザの接続元グローバルIPとACLを確認します。
-- **削除**：Resource ManagerのDestroyは、作成したVM、Boot Volume、ADB、ネットワーク、任意IAMを削除します。DBデータとVM内の学習コードを保存してから実行してください。スタックのレコード削除だけではリソースのDestroyになりません。
+- **削除**：Resource ManagerのDestroyは、開発VM経由で自動発行したAPIキーを削除してから、VM、Boot Volume、ADB、ネットワーク、IAM、Generative AI Projectと専用の子コンパートメントを削除します。DestroyまではVMへの構成用SSH接続を維持してください。DBデータとVM内の学習コードを保存してから実行してください。スタックのレコード削除だけではリソースのDestroyになりません。
 
 ## ソースとローカル検証
 
@@ -487,6 +489,7 @@ data.tf                             ホームリージョン・イメージの�
 naming.tf                           ADBの自動命名と固定名の切り替え
 network.tf / database.tf            ネットワーク・ADB ACL
 compute.tf / iam.tf                 VM・Wallet取得用IAM
+generative_ai.tf                     Generative AI Project・専用コンパートメント・IAM
 provisioning.tf                     RM Private Endpoint・SSH接続・同期実行
 playbooks/                          Ansibleによる導入・設定・検証
 scripts/run-ansible.sh               OS初期化待ち・Ansible起動・終了コード伝播

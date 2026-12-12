@@ -7,7 +7,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = [
     "AGENTS.md", ".gitignore", "versions.tf", "variables.tf", "data.tf", "naming.tf", "network.tf", "database.tf",
-    "compute.tf", "iam.tf", "provisioning.tf", "outputs.tf", "schema.yaml", ".terraform.lock.hcl",
+    "compute.tf", "iam.tf", "generative_ai.tf", "provisioning.tf", "outputs.tf", "schema.yaml", ".terraform.lock.hcl",
     "README.md", "terraform.tfvars.example", "apex-study/AGENTS.md",
     "vm/apex-grok", "vm/fetch-wallet.py", "vm/adb-connect", "vm/apexlang-status", "vm/requirements.txt",
     "vm/verify-adb-network.py", "vm/bootstrap-apex.py", "playbooks/site.yml", "playbooks/tools.yml",

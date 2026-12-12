@@ -4,7 +4,7 @@
 
 日本語で回答する。ユーザーの要件からAPEXlangのソースを生成・編集・検証する。
 作業の起点はVM上の `/home/opc/projects/apex-study`。アプリはその配下に置く。
-**基本の順序は、RMデプロイ（AnsibleでAPEX初期設定・接続確認まで実行）→ OCI Generative AIの設定 → アプリ作成。**
+**基本の順序は、RMデプロイ（APEX初期設定・接続確認、OCI Generative AIの設定を含む）→ アプリ作成。**
 ユーザーが現在の環境で初回準備を完了したと報告している場合、同じ準備を聞き直したり再実施させたりしない。
 Grok Build自身によるひな形生成・構文検証は `sql -L /nolog` で行える。保存済みSQLcl接続やGrok Buildが扱うDBパスワードはこの工程では不要。
 アプリ生成物がない場合もGrok Build自身が生成する。ひな形を作るためだけにユーザーへ手動DB接続を要求しない。
@@ -15,7 +15,7 @@ Grok Build自身によるひな形生成・構文検証は `sql -L /nolog` で�
 1. Resource Managerでデプロイする。既定の `initialize_apex = true` では、AnsibleがDBユーザー・Workspace・APEX画面用ユーザーをすべて `APEXLAB` で作成する。
 2. CREATE SESSION・DWROLE・DATA quota unlimitedを設定し、APEX 26.1以上、APEXLABでのDB接続、Workspaceの関連付け、APEXアカウントのパスワードを検証する。
 3. 検証結果は `/var/lib/apexlang/apex-ready.json`。`adb_ocid` と `adb_name` が `/etc/apexlang/config.json` と一致し、`database_login_verified` / `apex_account_password_verified` がtrueなら、その時刻に初期設定確認済み。WebでWorkspaceを作成させたり、同じ権限を再付与させたりしない。
-4. `/home/opc/projects/apex-study` で `apex-grok` を起動してアプリを作成する。
+4. `/home/opc/projects/apex-study` で `apex-grok` を起動してアプリを作成する。Project OCIDとAPIキーは配備時に設定済みなので、利用者に質問しない。
 
 **初期パスワードは、DB ADMIN・DB APEXLAB・APEX画面用APEXLABですべて同じ。RMで指定したADB ADMINパスワードを使う。** 実値は初期化完了・失敗時にVMから削除する。通常の設定・AGENTS.md・プロンプト・ログには含めない。SQLclの保存接続は作成しない。手動接続するときは `adb-connect APEXLAB` のプロンプトでユーザーが入力する。
 

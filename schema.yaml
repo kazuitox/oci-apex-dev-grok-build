@@ -1,7 +1,8 @@
 title: APEXlang Learning Lab with Grok Build on OCI
 description: >-
   有料またはAlways Free ADB + Oracle Linux 8 Arm64 VM (2 OCPU / 12 GB)。
-  AnsibleでSQLcl・Grok Build CLI・APEXLABスキーマ・Workspace・APEXユーザーを準備し、進捗と成否をApplyログで確認できます。
+  SQLcl・Grok Build CLI・OCI Generative AIのProjectとAPIキー・APEXLABを自動設定します。
+  Chicago (us-chicago-1) のリージョンサブスクリプションが必要です。
   既定は有料ADB 2 ECPU / 20 GB。Always Free選択時だけホームリージョンが必要です。
 schemaVersion: 1.1.0
 version: "1.5.1"
@@ -29,6 +30,7 @@ variableGroups:
   - title: 開発ツール
     variables:
       - grok_version
+      - grok_reasoning_effort
       - provision_revision
   - title: Resource Managerの自動設定
     visible: false
@@ -141,6 +143,12 @@ variables:
     description: latestまたは公式インストーラーで提供される固定バージョンを指定。
     default: latest
     required: true
+  grok_reasoning_effort:
+    type: enum
+    title: Grok Buildの推論レベル
+    description: 新規セッションの既定値。高いレベルほど応答まで時間がかかる場合があります。
+    enum: [low, medium, high, xhigh]
+    default: high
   initialize_apex:
     type: boolean
     title: APEXLABのスキーマ・Workspace・APEXユーザーを自動作成

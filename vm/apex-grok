@@ -1,53 +1,194 @@
-#!/usr/bin/python3.11
+#!/opt/apexlang/venv/bin/python
 """Launch Grok Build with the APEX lab's dedicated OCI inference profile."""
 import argparse
+from datetime import datetime, timedelta, timezone
+import fcntl
 import getpass
+import json
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 
+import oci
 
-def configure(directory):
-    region = input("OCI Generative AI region [us-chicago-1]: ").strip() or "us-chicago-1"
-    project = input("Generative AI project OCID: ").strip()
-    model = input("OCI model ID [xai.grok-4.7]: ").strip() or "xai.grok-4.7"
+MANAGED_CONFIG = Path("/etc/apexlang/grok.json")
+
+
+def write_private_file(path, content):
+    if path.exists() and path.read_text() == content:
+        return False
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+        temporary = Path(out.name)
+        try:
+            out.write(content)
+            out.flush()
+            os.fsync(out.fileno())
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return True
+
+
+def write_profile(directory, region, project, model, endpoint, reasoning_effort=None):
     if not re.fullmatch(r"[a-z]{2}-[a-z0-9-]+-[1-9][0-9]*", region):
         sys.exit("Invalid OCI region")
     if not re.fullmatch(r"ocid1\.generativeaiproject\.oc1\.[a-z0-9-]*\.[a-zA-Z0-9]+", project):
         sys.exit("Enter a commercial OCI Generative AI project OCID")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model):
         sys.exit("Invalid model ID")
+    default_profile = "oci-grok"
+    profiles = {None: default_profile}
+    if model == "xai.grok-4.7":
+        profiles = {
+            "low": "oci-grok-low",
+            "medium": "oci-grok-medium",
+            "high": "oci-grok",
+            "xhigh": "oci-grok-xhigh",
+        }
+        default_profile = profiles.get(reasoning_effort or "high")
+        if default_profile is None:
+            sys.exit("Invalid Grok reasoning effort")
     content = f'''[models]
-default = "oci-grok"
-session_summary = "oci-grok"
-image_description = "oci-grok"
-web_search = "oci-grok"
-allowed_models = ["oci-grok"]
-
-[model.oci-grok]
+default = "{default_profile}"
+session_summary = "{default_profile}"
+image_description = "{default_profile}"
+web_search = "{default_profile}"
+allowed_models = {json.dumps(list(profiles.values()))}
+'''
+    for effort, profile in profiles.items():
+        content += f'''
+[model.{profile}]
 model = "{model}"
-base_url = "https://inference.generativeai.{region}.oci.oraclecloud.com/20231130/actions/v1"
+base_url = "https://inference.generativeai.{region}.oci.oraclecloud.com/{endpoint}"
 api_backend = "responses"
 env_key = "OCI_GENAI_API_KEY"
 extra_headers = {{ "OpenAI-Project" = "{project}" }}
 supports_backend_search = false
 '''
-    with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as out:
-        out.write(content)
-    os.replace(out.name, directory / "config.toml")
+        if effort:
+            content += f'''name = "Grok 4.7 ({effort})"
+supports_reasoning_effort = true
+reasoning_effort = "{effort}"
+'''
+    return write_private_file(directory / "config.toml", content)
+
+
+def configure_manually(directory):
+    region = input("OCI Generative AI region [us-chicago-1]: ").strip() or "us-chicago-1"
+    project = input("Generative AI project OCID: ").strip()
+    model = input("OCI model ID [xai.grok-4.7]: ").strip() or "xai.grok-4.7"
+    write_profile(directory, region, project, model, "20231130/actions/v1")
+
+
+def key_client(region):
+    signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
+    return oci.generative_ai.GenerativeAiClient(
+        {"region": region}, signer=signer, timeout=(10, 30)
+    )
+
+
+def key_display_name(project):
+    return f"apex-grok-{project.rsplit('.', 1)[-1][-24:]}"
+
+
+def delete_key(client, key_id):
+    try:
+        client.delete_api_key(key_id)
+    except oci.exceptions.ServiceError as exc:
+        if exc.status != 404:
+            raise
+
+
+def remove_old_keys(client, compartment, display_name, keep=None):
+    result = oci.pagination.list_call_get_all_results(
+        client.list_api_keys, compartment, display_name=display_name
+    )
+    for key in result.data:
+        if key.display_name == display_name and key.id != keep:
+            delete_key(client, key.id)
+
+
+def managed_key(directory, settings, prepare):
+    cache = directory / "api-key.json"
+    project = settings["project_id"]
+    compartment = settings["compartment_id"]
+    display_name = key_display_name(project)
+    now = datetime.now(timezone.utc)
+    existing = json.loads(cache.read_text()) if cache.exists() else {}
+    current = existing.get("project_id") == project and (
+        datetime.fromisoformat(existing["expires_at"]) > now and bool(existing["secret"].strip())
+    )
+    if current and not prepare:
+        return existing["secret"], False
+
+    client = key_client(settings["region"])
+    if not current:
+        expires_at = now.replace(microsecond=0) + timedelta(days=89)
+        details = oci.generative_ai.models.CreateApiKeyDetails(
+            compartment_id=compartment,
+            display_name=display_name,
+            key_details=[oci.generative_ai.models.KeyDetails(
+                key_name="grok-build", time_expiry=expires_at,
+            )],
+        )
+        response = client.create_api_key(details, retry_strategy=oci.retry.DEFAULT_RETRY_STRATEGY).data
+        item = next((key for key in response.keys or [] if key.key_name == "grok-build"), None)
+        if item is None or not item.key or not item.key.strip():
+            delete_key(client, response.id)
+            raise RuntimeError("CreateApiKey returned no usable secret")
+        existing = {
+            "project_id": project,
+            "key_id": response.id,
+            "secret": item.key,
+            "expires_at": item.time_expiry.isoformat(),
+        }
+        write_private_file(cache, json.dumps(existing))
+    remove_old_keys(client, compartment, display_name, keep=existing["key_id"])
+    return existing["secret"], not current
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--configure", action="store_true", help="update the OCI model and project")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--configure", action="store_true", help="refresh the Grok profile")
+    action.add_argument("--prepare", action="store_true", help=argparse.SUPPRESS)
+    action.add_argument("--remove-managed-keys", nargs=3, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    os.umask(0o077)
     directory = Path.home() / ".local/share/apexlang/grok"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if args.configure or not (directory / "config.toml").exists():
-        configure(directory)
-    key = os.environ.get("OCI_GENAI_API_KEY") or getpass.getpass("OCI Generative AI API key: ")
+    try:
+        with (directory / "api-key.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if args.remove_managed_keys:
+                region, compartment, project = args.remove_managed_keys
+                remove_old_keys(key_client(region), compartment, key_display_name(project))
+                (directory / "api-key.json").unlink(missing_ok=True)
+                return
+            if MANAGED_CONFIG.exists():
+                settings = json.loads(MANAGED_CONFIG.read_text())
+                profile_changed = write_profile(
+                    directory, settings["region"], settings["project_id"], settings["model"],
+                    "openai/v1", reasoning_effort=settings.get("reasoning_effort"),
+                )
+                key, key_changed = managed_key(directory, settings, args.prepare)
+                if args.prepare:
+                    print("updated" if profile_changed or key_changed else "ready")
+                    return
+            else:
+                if args.prepare:
+                    sys.exit("Managed OCI Generative AI settings are missing")
+                if args.configure or not (directory / "config.toml").exists():
+                    configure_manually(directory)
+                key = os.environ.get("OCI_GENAI_API_KEY") or getpass.getpass("OCI Generative AI API key: ")
+    except oci.exceptions.ServiceError as exc:
+        sys.exit(f"OCI Generative AI key operation failed (HTTP {exc.status}, {exc.code})")
+    except (KeyError, OSError, RuntimeError, ValueError, oci.exceptions.RequestException) as exc:
+        # SDK exceptions and parsed content can include secrets. Report only the error class.
+        sys.exit(f"Grok Build setup failed ({type(exc).__name__})")
+
     if not key.strip():
         sys.exit("An OCI Generative AI API key is required")
     env = dict(os.environ, GROK_HOME=str(directory), OCI_GENAI_API_KEY=key)

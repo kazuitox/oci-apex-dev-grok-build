@@ -13,6 +13,8 @@ adb_name             = "APEXLANG" # generate_adb_name = false の場合だけ使
 adb_version          = "26ai"
 create_wallet_iam    = true
 initialize_apex      = true # APEXLABのDB/Workspace/APEXユーザーを自動作成。
-grok_version        = "latest"
-provision_revision   = "1"
+
+grok_version          = "latest"
+grok_reasoning_effort = "high"
+provision_revision    = "1"
 # adb_admin_password はResource Managerで指定。APEXLABの初期パスワードにも共用します。
