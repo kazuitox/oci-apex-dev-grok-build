@@ -38,7 +38,7 @@ def build(destination):
 
 
 if __name__ == "__main__":
-    output = ROOT / "dist/oci-apexlang-grok-build.zip"
+    output = ROOT / "dist/oci-apex-dev-grok-build.zip"
     digest = build(output)
     output.with_suffix(".zip.sha256").write_text(f"{digest}  {output.name}\n")
     print(f"{output}\nSHA256 {digest}")

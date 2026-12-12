@@ -85,11 +85,11 @@ SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIを
 
 ## Resource Managerでのデプロイ
 
-[![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fkazuitox%2Foci-apex-dev-grok-build%2Farchive%2Frefs%2Fheads%2Fmain.zip)
+[![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fkazuitox%2Foci-apex-dev-grok-build%2Freleases%2Flatest%2Fdownload%2Foci-apex-dev-grok-build.zip)
 
 1. スタックの作成画面を開く前に、OCI コンソール上部で Compute・ADB の配置リージョンを選びます。大阪で有料構成を使用する場合は `ap-osaka-1` を選び、スタック変数 `use_always_free` を `false` にします。Always Free を選ぶ場合のみホームリージョンを使用します。Grok Build の推論用に、テナンシの Chicago（`us-chicago-1`）へのサブスクリプションも必要です。
-2. 上のボタンでスタックの作成画面を開きます。ボタンは GitHub の `main` ブランチの ZIP を取得します。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apexlang-grok-build.zip` を使います。
-3. Terraform は 1.5.x を選びます。GitHub の ZIP の作業ディレクトリは `oci-apex-dev-grok-build-main` です。スクリプトで作成した ZIP を使う場合は、ZIP のルートを選びます。
+2. 上のボタンでスタックの作成画面を開きます。ボタンは最新の GitHub リリースから `oci-apex-dev-grok-build.zip` を取得します。作成画面の「名前」は編集できます。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apex-dev-grok-build.zip` を使います。
+3. Terraform は 1.5.x を選びます。作業ディレクトリの選択が表示される場合は、ZIP のルートを選びます。
 4. 既存のコンパートメントを選び、「A1 VMの可用性ドメイン」の一覧から正式な AD 名を選択します。Oracle Linux Arm64 イメージも同じリージョンから選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
 5. **Plan**で確認し、**Apply**します。ApplyログにAnsibleのTASKとPLAY RECAPが表示されます。VMのセットアップ後、TerraformがこのVM用の API キーを確認し、推論権限を作成します。
 
@@ -97,7 +97,7 @@ SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIを
 
 作業ディレクトリ `APEXlang` をそのまま選ぶと、ローカル検証で生成された `.terraform` が含まれ、Resource Managerが `An invalid .terraform directory was found in this folder` と表示する場合があります。`.gitignore` はResource Managerのフォルダアップロードには適用されません。
 
-Folder を使う場合は、ZIP を空のフォルダへ展開し、`schema.yaml` と `.tf` ファイルが直下にあるフォルダを選んでください。GitHub の ZIP では展開先の `oci-apex-dev-grok-build-main`、スクリプトで作成した ZIP では展開先そのものです。
+Folder を使う場合は、ZIP を空のフォルダへ展開し、展開先の `schema.yaml` と `.tf` ファイルが直下にあるフォルダを選んでください。
 
 `.terraform/` はローカル実行用キャッシュなのでアップロードしません。一方、`.terraform.lock.hcl` はプロバイダーのバージョン・チェックサムを固定する別のファイルで、配布物に含めています。
 
@@ -122,7 +122,7 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、`schema.yaml
 
 接続元CIDRの入力は必須で、IPv6と不正なCIDRを拒否します。`0.0.0.0/0` も指定でき、その場合はVMのSSH（TCP 22）とADBの公開エンドポイントを全IPv4からアクセス可能にします。検証後は接続元を絞ったCIDRへ戻し、Plan/ApplyでSecurity ListとADB ACLを更新してください。自宅等のグローバルIPが変わった場合も、同様にスタック変数を更新してください。
 
-**既存スタックで旧エラー文言が出る場合**：変数だけでなく、スタックのTerraform構成が旧版です。同じスタックを「編集」し、構成ソースの「.Zipファイル」へ `dist/oci-apexlang-grok-build.zip` をアップロードして保存してください。ZIPは最新のソースから `python3 scripts/build_zip.py` で再生成します。変数を `0.0.0.0/0` に更新した後、Planで変更内容を確認してApplyします。スタックを新規作成するとTerraform stateが別になるため、既存環境の変更には同じスタックを使用してください。[Oracleのスタック構成更新手順](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/update-stack-tf-config.htm)
+**既存スタックで旧エラー文言が出る場合**：変数だけでなく、スタックのTerraform構成が旧版です。同じスタックを「編集」し、構成ソースの「.Zipファイル」へ `dist/oci-apex-dev-grok-build.zip` をアップロードして保存してください。ZIPは最新のソースから `python3 scripts/build_zip.py` で再生成します。変数を `0.0.0.0/0` に更新した後、Planで変更内容を確認してApplyします。スタックを新規作成するとTerraform stateが別になるため、既存環境の変更には同じスタックを使用してください。[Oracleのスタック構成更新手順](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/update-stack-tf-config.htm)
 
 イメージのOCIDは選択した値に固定します。次回Apply時に「最新イメージ」が変わったという理由だけでVMが置換されることを防ぎます。フォームで候補が表示されない場合は、コンパートメントのイメージ参照権限と、そのリージョンのA1対応OL8イメージを確認してください。
 
