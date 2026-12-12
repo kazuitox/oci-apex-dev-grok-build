@@ -26,9 +26,10 @@ resource "oci_generative_ai_project" "grok" {
 
   lifecycle {
     precondition {
+      # The OCI provider exposes the API subscription status as state.
       condition = anytrue([
         for subscription in data.oci_identity_region_subscriptions.tenancy.region_subscriptions :
-        subscription.region_name == local.grok_region && subscription.status == "READY"
+        subscription.region_name == local.grok_region && subscription.state == "READY"
       ])
       error_message = "Grok Buildの自動設定には、テナンシでChicago (us-chicago-1) リージョンのサブスクリプションが必要です。"
     }

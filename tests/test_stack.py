@@ -349,12 +349,30 @@ class TerraformTests(unittest.TestCase):
         data_source = data_source.replace("data.oci_identity_region_subscriptions.tenancy.region_subscriptions", "local.fixture_subscriptions")
         data_source = data_source.replace("data.oci_core_image.selected", "local.fixture_image")
         (cls.fixture / "guardrails.tf").write_text(data_source)
+        grok_project = (ROOT / "generative_ai.tf").read_text().split(
+            '\nresource "oci_generative_ai_project" "grok" {', 1
+        )[1].split("\nresource ", 1)[0]
+        grok_guard = grok_project.split("  lifecycle {", 1)[1].replace(
+            "data.oci_identity_region_subscriptions.tenancy.region_subscriptions",
+            "local.fixture_subscriptions",
+        )
+        (cls.fixture / "grok-guard.tf").write_text(
+            'locals { grok_region = "us-chicago-1" }\n'
+            'resource "terraform_data" "grok_region_guard" {\n  lifecycle {' + grok_guard
+        )
         (cls.fixture / "api-responses.tf").write_text('''
+variable "fixture_chicago_state" {
+  default = "READY"
+}
+
 locals {
-  fixture_subscriptions = [
-    { region_name = "ap-osaka-1", is_home_region = false },
-    { region_name = "ap-tokyo-1", is_home_region = true }
-  ]
+  # OCI Provider 9.2.0 maps the API status to the Terraform state attribute.
+  fixture_subscriptions = concat([
+    { region_name = "ap-osaka-1", is_home_region = false, state = "READY" },
+    { region_name = "ap-tokyo-1", is_home_region = true, state = "READY" }
+  ], var.fixture_chicago_state == "absent" ? [] : [
+    { region_name = "us-chicago-1", is_home_region = false, state = var.fixture_chicago_state }
+  ])
   fixture_image = { operating_system = "Oracle Linux", operating_system_version = "8", display_name = "Oracle-Linux-8.10-aarch64" }
 }
 ''')
@@ -383,6 +401,17 @@ locals {
 
     def test_terraform_accepts_valid_inputs(self):
         self.run_tf("plan", "-input=false", "-lock=false")
+
+    def test_grok_requires_a_ready_chicago_subscription(self):
+        self.run_tf("plan", "-input=false", "-lock=false")
+        for state in ("IN_PROGRESS", "absent"):
+            with self.subTest(state=state):
+                result = self.run_tf(
+                    "plan", "-input=false", "-lock=false", f"-var=fixture_chicago_state={state}", check=False
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Resource precondition failed", result.stderr)
+                self.assertIn("us-chicago-1", result.stderr)
 
     def test_adb_acl_allows_external_clients_and_only_the_vm_public_host(self):
         result = self.run_tf("console", text_input="jsonencode(local.adb_allowed_cidrs)\n")
