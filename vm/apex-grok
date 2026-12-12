@@ -1,0 +1,60 @@
+#!/usr/bin/python3.11
+"""Launch Grok Build with the APEX lab's dedicated OCI inference profile."""
+import argparse
+import getpass
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+
+def configure(directory):
+    region = input("OCI Generative AI region [us-chicago-1]: ").strip() or "us-chicago-1"
+    project = input("Generative AI project OCID: ").strip()
+    model = input("OCI model ID [xai.grok-4.7]: ").strip() or "xai.grok-4.7"
+    if not re.fullmatch(r"[a-z]{2}-[a-z0-9-]+-[1-9][0-9]*", region):
+        sys.exit("Invalid OCI region")
+    if not re.fullmatch(r"ocid1\.generativeaiproject\.oc1\.[a-z0-9-]*\.[a-zA-Z0-9]+", project):
+        sys.exit("Enter a commercial OCI Generative AI project OCID")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model):
+        sys.exit("Invalid model ID")
+    content = f'''[models]
+default = "oci-grok"
+session_summary = "oci-grok"
+image_description = "oci-grok"
+web_search = "oci-grok"
+allowed_models = ["oci-grok"]
+
+[model.oci-grok]
+model = "{model}"
+base_url = "https://inference.generativeai.{region}.oci.oraclecloud.com/20231130/actions/v1"
+api_backend = "responses"
+env_key = "OCI_GENAI_API_KEY"
+extra_headers = {{ "OpenAI-Project" = "{project}" }}
+supports_backend_search = false
+'''
+    with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as out:
+        out.write(content)
+    os.replace(out.name, directory / "config.toml")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--configure", action="store_true", help="update the OCI model and project")
+    args = parser.parse_args()
+    directory = Path.home() / ".local/share/apexlang/grok"
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if args.configure or not (directory / "config.toml").exists():
+        configure(directory)
+    key = os.environ.get("OCI_GENAI_API_KEY") or getpass.getpass("OCI Generative AI API key: ")
+    if not key.strip():
+        sys.exit("An OCI Generative AI API key is required")
+    env = dict(os.environ, GROK_HOME=str(directory), OCI_GENAI_API_KEY=key)
+    os.chdir(Path.home() / "projects/apex-study")
+    cli = Path.home() / ".local/bin/grok"
+    os.execve(cli, [str(cli)], env)
+
+
+if __name__ == "__main__":
+    main()
