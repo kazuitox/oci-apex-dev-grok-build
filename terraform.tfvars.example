@@ -1,10 +1,10 @@
 # Resource Managerではschema.yamlの入力フォームを使用します。
 # このファイルは入力値の説明用です。実際のパスワード・鍵は記載していません。
-# Resource Managerのフォームで既存コンパートメントと配置リージョンを選びます。
+# Resource Managerではコンソールで配置リージョン、フォームで既存コンパートメントと可用性ドメインを選びます。
 region               = "ap-osaka-1" # Compute・ADB共通。Grok Buildの推論先はChicago固定。
 name_prefix          = "apexlang"
 use_always_free      = false # 大阪等の非ホームリージョンで有料構成を使う場合。
-availability_domain  = "AD-1" # 配置リージョン内のAD番号。
+availability_domain  = "<選択したリージョンの正式な可用性ドメイン名>"
 image_ocid           = "ocid1.image.<OL8.10-aarch64の実際のOCID>"
 ssh_public_key       = "<OpenSSH形式の公開鍵>"
 allowed_client_cidrs = "203.0.113.10/32,198.51.100.0/24" # 説明用。実際の接続元に変更。

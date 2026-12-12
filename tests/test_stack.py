@@ -418,7 +418,7 @@ locals {
         (cls.fixture / "probe.tf").write_text('resource "terraform_data" "probe" { input = var.allowed_client_cidrs }\n')
         cls.values = {
             "tenancy_ocid": "ocid1.tenancy.example", "compartment_ocid": "ocid1.compartment.example",
-            "region": "ap-tokyo-1", "availability_domain": "AD-1",
+            "region": "ap-tokyo-1", "availability_domain": "example:AP-TOKYO-1-AD-1",
             "image_ocid": "ocid1.image.example", "ssh_public_key": "ssh-ed25519 " + "A" * 68,
             "allowed_client_cidrs": "203.0.113.10/32, 198.51.100.0/24",
             "adb_admin_password": "OnlyTestPassword72!", "create_wallet_iam": True,
@@ -530,7 +530,10 @@ locals {
         self.assertNotIn(self.values["adb_admin_password"], json.dumps(config))
 
     def test_paid_mode_accepts_non_home_region_and_resolves_home_for_iam(self):
-        self.run_tf("plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1", "-var=use_always_free=false")
+        self.run_tf(
+            "plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1", "-var=use_always_free=false",
+            "-var=availability_domain=example:AP-OSAKA-1-AD-1",
+        )
         result = self.run_tf("console", "-var=region=ap-osaka-1", text_input="local.home_region\n")
         self.assertEqual(json.loads(result.stdout), "ap-tokyo-1")
         result = self.run_tf("console", "-var=region=ap-osaka-1", text_input="local.vm_config.region\n")
@@ -540,7 +543,10 @@ locals {
         self.run_tf("plan", "-input=false", "-lock=false", "-var=region=ap-tokyo-1", "-var=use_always_free=true")
 
     def test_always_free_rejects_non_home_region_with_recovery_message(self):
-        result = self.run_tf("plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1", "-var=use_always_free=true", check=False)
+        result = self.run_tf(
+            "plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1", "-var=use_always_free=true",
+            "-var=availability_domain=example:AP-OSAKA-1-AD-1", check=False,
+        )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Resource precondition failed", result.stderr)
         self.assertIn("use_always_free = false", result.stderr)
@@ -1054,12 +1060,13 @@ class SourceTests(unittest.TestCase):
         grouped = [name for group in schema["variableGroups"] for name in group["variables"]]
         self.assertCountEqual(grouped, list(names))
         placement = next(group for group in schema["variableGroups"] if group["title"] == "配置先")
-        self.assertIn("region", placement["variables"])
+        self.assertNotIn("region", placement["variables"])
         self.assertTrue(schema["variables"]["region"]["required"])
         self.assertEqual(schema["variables"]["region"]["type"], "oci:identity:region:name")
-        self.assertTrue(schema["variables"]["region"].get("visible", True))
-        self.assertEqual(schema["variables"]["availability_domain"]["type"], "enum")
-        self.assertEqual(schema["variables"]["availability_domain"]["default"], "AD-1")
+        self.assertFalse(schema["variables"]["region"]["visible"])
+        domain = schema["variables"]["availability_domain"]
+        self.assertEqual(domain["type"], "oci:identity:availabilitydomain:name")
+        self.assertEqual(domain["dependsOn"]["compartmentId"], "${compartment_ocid}")
 
 
 if __name__ == "__main__":
