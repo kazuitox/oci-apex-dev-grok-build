@@ -5,7 +5,7 @@ description: >-
   Chicago (us-chicago-1) のリージョンサブスクリプションが必要です。
   既定は有料ADB 2 ECPU / 20 GB。Always Free選択時だけホームリージョンが必要です。
 schemaVersion: 1.1.0
-version: "1.5.1"
+version: "1.5.2"
 variableGroups:
   - title: 配置先
     variables:

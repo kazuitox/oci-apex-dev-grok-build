@@ -420,7 +420,7 @@ commit;
 ### Grok Buildの自動設定と動作確認
 
 1. ApplyでTerraformが選択した既存コンパートメントにProjectを作成します。Ansibleから起動するVM上のヘルパーがインスタンスプリンシパルでAPIキーを発行し、Grok BuildにProject OCIDを設定します。Terraformはキーのメタデータからこのスタックのキーを特定し、そのキーのOCIDにResponses APIの権限を付けます。[OracleのAPIキー権限設定](https://docs.oracle.com/en-us/iaas/Content/generative-ai/add-api-permission.htm)
-2. VMに `opc` でSSHして `grok` を実行します。標準の `~/.grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。APEX 用の Grok ホームは同じ TOML を参照します。新規セッションは **Grok 4.7 (high)** で始まり、起動後に Grok Build のモデル選択画面でほかのレベルに切り替えられます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference)
+2. VMに `opc` でSSHして `grok` を実行します。標準の `~/.grok/config.toml` に `grok-4.7` を1件登録します。推論レベルの初期値は `high` で、起動後に Grok Build 内で変更できます。構成を更新したVMでは、以前に自動登録した推論レベル別のモデル項目が削除されます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference)
 3. Applyで取得したAPIキーの実値はVMの `opc` 専用ファイル（権限 `0600`）に保持します。`grok` の起動時に読み込み、起動する CLI の環境にだけ `OCI_GENAI_API_KEY` を設定します。有効期限後の起動時は、同じAPIキーのシークレットを再生成します。Terraform state、RMの出力・ログ、Grok Buildの `config.toml` には実値を含めません。
 4. `grok` での起動に対応する前にデプロイしたVMでは、`apex-grok` で同じキーを使って起動できます。既存スタックにも反映する場合は、同じスタックの構成ZIPを更新してPlan・Applyし、再度SSHでログインしてください。
 

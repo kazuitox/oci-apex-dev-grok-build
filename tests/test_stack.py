@@ -243,7 +243,6 @@ class ManagedGrokTests(unittest.TestCase):
         self.settings = {
             "region": "us-chicago-1",
             "model": "xai.grok-4.7",
-            "reasoning_effort": "xhigh",
             "project_id": "ocid1.generativeaiproject.oc1.us-chicago-1.example",
             "compartment_id": "ocid1.compartment.oc1..example",
             "key_name": "apex-grok-test-vm-project",
@@ -282,17 +281,15 @@ class ManagedGrokTests(unittest.TestCase):
         self.assertIn("/openai/v1", profile)
         settings = tomllib.loads(profile)
         self.assertEqual(settings["cli"]["channel"], "unified")
-        self.assertEqual(settings["models"]["default"], "oci-grok")
-        self.assertCountEqual(settings["models"]["allowed_models"], settings["model"])
-        self.assertEqual(
-            {alias: entry["reasoning_effort"] for alias, entry in settings["model"].items()},
-            {"oci-grok-low": "low", "oci-grok-medium": "medium", "oci-grok": "high",
-             "oci-grok-xhigh": "xhigh"},
-        )
-        for entry in settings["model"].values():
-            self.assertEqual(entry["model"], "xai.grok-4.7")
-            self.assertTrue(entry["supports_reasoning_effort"])
-            self.assertEqual(entry["extra_headers"]["OpenAI-Project"], self.settings["project_id"])
+        self.assertEqual(settings["models"]["default"], "grok-4.7")
+        self.assertEqual(settings["models"]["allowed_models"], ["grok-4.7"])
+        self.assertEqual(settings["models"]["default_reasoning_effort"], "high")
+        self.assertEqual(set(settings["model"]), {"grok-4.7"})
+        entry = settings["model"]["grok-4.7"]
+        self.assertEqual(entry["model"], "xai.grok-4.7")
+        self.assertTrue(entry["supports_reasoning_effort"])
+        self.assertNotIn("reasoning_effort", entry)
+        self.assertEqual(entry["extra_headers"]["OpenAI-Project"], self.settings["project_id"])
         self.assertNotIn("test-only-api-key", profile)
         self.assertFalse(self.launcher.configure_managed(self.directory, self.settings))
         self.assertEqual(stat.S_IMODE((self.directory / "api-key.json").stat().st_mode), 0o600)
@@ -303,7 +300,7 @@ class ManagedGrokTests(unittest.TestCase):
         for command, options, open_workspace in (
             ("apex-grok", [], True),
             ("/opt/apexlang/bin/grok", [], True),
-            ("/opt/apexlang/bin/grok", ["-m", "oci-grok-low"], False),
+            ("/opt/apexlang/bin/grok", ["-m", "grok-4.7"], False),
         ):
             with (
                 self.subTest(command=command, options=options),
@@ -325,15 +322,37 @@ class ManagedGrokTests(unittest.TestCase):
                     chdir.assert_not_called()
         self.launcher.key_client.assert_not_called()
 
-    def test_grok_47_defaults_to_high_when_no_effort_is_set(self):
+    def test_profile_removes_previous_managed_aliases_and_keeps_chosen_effort(self):
         self.directory.mkdir(parents=True)
-        self.launcher.write_profile(
-            self.directory / "config.toml", self.settings["region"], self.settings["project_id"],
-            self.settings["model"], "openai/v1",
-        )
-        settings = tomllib.loads((self.directory / "config.toml").read_text())
-        self.assertEqual(settings["models"]["default"], "oci-grok")
-        self.assertEqual(settings["model"]["oci-grok"]["reasoning_effort"], "high")
+        path = self.directory / "config.toml"
+        path.write_text('''[models]
+default = "oci-grok"
+default_reasoning_effort = "medium"
+allowed_models = ["oci-grok", "oci-grok-low", "oci-grok-medium", "oci-grok-xhigh"]
+
+[model.oci-grok]
+env_key = "OCI_GENAI_API_KEY"
+reasoning_effort = "high"
+
+[model.oci-grok-low]
+env_key = "OCI_GENAI_API_KEY"
+
+[model.oci-grok-medium]
+env_key = "OCI_GENAI_API_KEY"
+
+[model.oci-grok-xhigh]
+env_key = "OCI_GENAI_API_KEY"
+
+[model.personal]
+model = "personal-model"
+''')
+        args = (path, self.settings["region"], self.settings["project_id"], self.settings["model"], "openai/v1")
+        self.assertTrue(self.launcher.write_profile(*args))
+        settings = tomllib.loads(path.read_text())
+        self.assertEqual(settings["models"]["allowed_models"], ["grok-4.7"])
+        self.assertEqual(settings["models"]["default_reasoning_effort"], "medium")
+        self.assertEqual(set(settings["model"]), {"grok-4.7", "personal"})
+        self.assertFalse(self.launcher.write_profile(*args))
 
     def test_expired_secret_is_renewed_on_the_same_oci_key(self):
         self.directory.mkdir(parents=True)

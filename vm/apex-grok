@@ -39,24 +39,16 @@ def write_profile(path, region, project, model, endpoint):
         sys.exit("Enter a commercial OCI Generative AI project OCID")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model):
         sys.exit("Invalid model ID")
-    profiles = {None: "oci-grok"}
-    if model == "xai.grok-4.7":
-        profiles = {
-            "low": "oci-grok-low",
-            "medium": "oci-grok-medium",
-            "high": "oci-grok",
-            "xhigh": "oci-grok-xhigh",
-        }
+    is_grok_47 = model == "xai.grok-4.7"
+    alias = "grok-4.7" if is_grok_47 else "oci-grok"
     content = f'''[models]
-default = "oci-grok"
-session_summary = "oci-grok"
-image_description = "oci-grok"
-web_search = "oci-grok"
-allowed_models = {json.dumps(list(profiles.values()))}
-'''
-    for effort, profile in profiles.items():
-        content += f'''
-[model.{profile}]
+default = "{alias}"
+session_summary = "{alias}"
+image_description = "{alias}"
+web_search = "{alias}"
+allowed_models = ["{alias}"]
+
+[model."{alias}"]
 model = "{model}"
 base_url = "https://inference.generativeai.{region}.oci.oraclecloud.com/{endpoint}"
 api_backend = "responses"
@@ -64,22 +56,20 @@ env_key = "OCI_GENAI_API_KEY"
 extra_headers = {{ "OpenAI-Project" = "{project}" }}
 supports_backend_search = false
 '''
-        if effort:
-            content += f'''name = "Grok 4.7 ({effort})"
-supports_reasoning_effort = true
-reasoning_effort = "{effort}"
-'''
-    if path.exists():
-        config = tomlkit.parse(path.read_text())
-        profile = tomlkit.parse(content)
-        for section, entries in profile.items():
-            if section not in config:
-                config[section] = entries
-                continue
-            for name, value in entries.items():
-                config[section][name] = value
-        content = tomlkit.dumps(config)
-    return write_private_file(path, content)
+    profile = tomlkit.parse(content)
+    config = tomlkit.parse(path.read_text()) if path.exists() else tomlkit.document()
+    models = config.setdefault("models", tomlkit.table())
+    models.update(profile["models"])
+    entries = config.setdefault("model", tomlkit.table())
+    entry = entries.setdefault(alias, tomlkit.table())
+    entry.update(profile["model"][alias])
+    if is_grok_47:
+        entry["supports_reasoning_effort"] = True
+        models.setdefault("default_reasoning_effort", "high")
+        for old_alias in ("oci-grok", "oci-grok-low", "oci-grok-medium", "oci-grok-xhigh"):
+            if entries.get(old_alias, {}).get("env_key") == "OCI_GENAI_API_KEY":
+                del entries[old_alias]
+    return write_private_file(path, tomlkit.dumps(config))
 
 
 def configure_managed(directory, settings):
