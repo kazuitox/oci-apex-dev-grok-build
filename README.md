@@ -1,3 +1,5 @@
+[![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fkazuitox%2Foci-apex-dev-grok-build%2Freleases%2Flatest%2Fdownload%2Foci-apex-dev-grok-build.zip)
+
 # Grok Buildで開発するOCI APEXlangラボ
 
 [元のOCI APEXlangラボ](https://github.com/kazuitox/oci-apexlang-lab/tree/387c0d1b2088be03cb854adee067e434b2521271) を基にしたGrok Build版です。
@@ -85,10 +87,8 @@ SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIを
 
 ## Resource Managerでのデプロイ
 
-[![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fkazuitox%2Foci-apex-dev-grok-build%2Freleases%2Flatest%2Fdownload%2Foci-apex-dev-grok-build.zip)
-
 1. スタックの作成画面を開く前に、OCI コンソール上部で Compute・ADB の配置リージョンを選びます。大阪で有料構成を使用する場合は `ap-osaka-1` を選び、スタック変数 `use_always_free` を `false` にします。Always Free を選ぶ場合のみホームリージョンを使用します。Grok Build の推論用に、テナンシの Chicago（`us-chicago-1`）へのサブスクリプションも必要です。
-2. 上のボタンでスタックの作成画面を開きます。ボタンは最新の GitHub リリースから `oci-apex-dev-grok-build.zip` を取得します。作成画面の「名前」は編集できます。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apex-dev-grok-build.zip` を使います。
+2. README 冒頭の **Deploy to Oracle Cloud** ボタンでスタックの作成画面を開きます。ボタンは最新の GitHub リリースから `oci-apex-dev-grok-build.zip` を取得します。作成画面の「名前」は編集できます。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apex-dev-grok-build.zip` を使います。
 3. Terraform は 1.5.x を選びます。作業ディレクトリの選択が表示される場合は、ZIP のルートを選びます。
 4. 既存のコンパートメントを選び、「A1 VMの可用性ドメイン」の一覧から正式な AD 名を選択します。Oracle Linux Arm64 イメージも同じリージョンから選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
 5. **Plan**で確認し、**Apply**します。ApplyログにAnsibleのTASKとPLAY RECAPが表示されます。VMのセットアップ後、TerraformがこのVM用の API キーを確認し、推論権限を作成します。
