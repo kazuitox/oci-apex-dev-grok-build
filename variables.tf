@@ -16,19 +16,30 @@ variable "region" {
 variable "availability_domain" {
   type        = string
   nullable    = false
-  description = "A1 VMを配置する正式な可用性ドメイン名。旧構成のAD番号も受け付けます。"
+  description = "開発VMを配置する正式な可用性ドメイン名。旧構成のAD番号も受け付けます。"
   validation {
     condition     = trimspace(var.availability_domain) != ""
     error_message = "配置リージョン内の可用性ドメインの番号または名前を指定してください。"
   }
 }
 
+variable "compute_shape" {
+  type        = string
+  default     = "VM.Standard.E4.Flex"
+  nullable    = false
+  description = "開発VMのComputeシェイプ。どちらも2 OCPU・16 GBメモリ固定です。"
+  validation {
+    condition     = contains(["VM.Standard.E4.Flex", "VM.Standard.E5.Flex"], var.compute_shape)
+    error_message = "VM.Standard.E4.FlexまたはVM.Standard.E5.Flexを指定してください。"
+  }
+}
+
 variable "image_ocid" {
   type        = string
-  description = "選択したリージョンのOracle Linux 8.10 aarch64プラットフォームイメージ。OCIDを固定して再Apply時の意図しないVM置換を防ぎます。"
+  description = "配置リージョンとComputeシェイプに対応する標準Oracle Linux 8.10 x86_64イメージ。"
   validation {
     condition     = can(regex("^ocid1\\.image\\.", var.image_ocid))
-    error_message = "Oracle Linux 8.10 aarch64のイメージOCIDを指定してください。"
+    error_message = "Oracle Linux 8.10 x86_64のイメージOCIDを指定してください。"
   }
 }
 

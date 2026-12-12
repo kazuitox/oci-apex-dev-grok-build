@@ -401,7 +401,7 @@ class TerraformTests(unittest.TestCase):
         acl_source = (ROOT / "database.tf").read_text().split('\nresource "oci_database_autonomous_database"')[0]
         acl_source = acl_source.replace("oci_core_instance.dev.public_ip", '"192.0.2.50"')
         (cls.fixture / "acl.tf").write_text(acl_source)
-        # Keep the real region guard and capacity expressions; substitute only OCI API responses.
+        # Keep the real guardrails; substitute only OCI API responses.
         data_source = "locals {" + (ROOT / "data.tf").read_text().split("locals {", 1)[1]
         data_source = data_source.replace("data.oci_identity_region_subscriptions.tenancy.region_subscriptions", "local.fixture_subscriptions")
         data_source = data_source.replace(
@@ -433,6 +433,10 @@ variable "fixture_provisioner_public_key" {
   default = "fixture-key-for-first-stack"
 }
 
+variable "fixture_image_name" {
+  default = "Oracle-Linux-8.10-2024.11.30-0"
+}
+
 locals {
   # OCI Provider 9.2.0 maps the API status to the Terraform state attribute.
   fixture_subscriptions = concat([
@@ -448,7 +452,7 @@ locals {
       us-chicago-1 = ["example:US-CHICAGO-1-AD-3", "example:US-CHICAGO-1-AD-1", "example:US-CHICAGO-1-AD-2"]
     }, var.region, []) : { name = name }
   ]
-  fixture_image = { operating_system = "Oracle Linux", operating_system_version = "8", display_name = "Oracle-Linux-8.10-aarch64" }
+  fixture_image = { operating_system = "Oracle Linux", operating_system_version = "8", display_name = var.fixture_image_name }
 }
 ''')
         (cls.fixture / "probe.tf").write_text('resource "terraform_data" "probe" { input = var.allowed_client_cidrs }\n')
@@ -476,6 +480,21 @@ locals {
 
     def test_terraform_accepts_valid_inputs(self):
         self.run_tf("plan", "-input=false", "-lock=false")
+
+    def test_compute_shape_accepts_e4_and_e5_and_rejects_a1(self):
+        for shape in ("VM.Standard.E4.Flex", "VM.Standard.E5.Flex"):
+            with self.subTest(shape=shape):
+                self.run_tf("plan", "-input=false", "-lock=false", f"-var=compute_shape={shape}")
+        result = self.run_tf("plan", "-input=false", "-lock=false", "-var=compute_shape=VM.Standard.A1.Flex",
+                             check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Invalid value for variable", result.stderr)
+
+    def test_terraform_rejects_an_arm_platform_image(self):
+        result = self.run_tf("plan", "-input=false", "-lock=false",
+                             "-var=fixture_image_name=Oracle-Linux-8.10-aarch64-2024.11.30-0", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("x86_64", result.stderr)
 
     def test_vm_availability_domain_resolves_in_the_selected_region(self):
         for region, domain, expected in (
@@ -1090,6 +1109,17 @@ class SourceTests(unittest.TestCase):
         domain = schema["variables"]["availability_domain"]
         self.assertEqual(domain["type"], "oci:identity:availabilitydomain:name")
         self.assertEqual(domain["dependsOn"]["compartmentId"], "${compartment_ocid}")
+        shape = schema["variables"]["compute_shape"]
+        self.assertEqual(shape["enum"], ["VM.Standard.E4.Flex", "VM.Standard.E5.Flex"])
+        self.assertEqual(shape["default"], "VM.Standard.E4.Flex")
+        self.assertEqual(schema["variables"]["image_ocid"]["dependsOn"]["shape"], "${compute_shape}")
+
+    def test_compute_uses_selected_shape_and_fixed_capacity(self):
+        with (ROOT / "compute.tf").open() as stream:
+            vm = hcl2.load(stream)["resource"][0]['"oci_core_instance"']['"dev"']
+        self.assertEqual(vm["shape"], "${var.compute_shape}")
+        self.assertEqual(vm["shape_config"][0]["ocpus"], 2)
+        self.assertEqual(vm["shape_config"][0]["memory_in_gbs"], 16)
 
 
 if __name__ == "__main__":

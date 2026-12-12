@@ -48,9 +48,9 @@ resource "terraform_data" "guardrails" {
       condition = (
         data.oci_core_image.selected.operating_system == "Oracle Linux" &&
         startswith(data.oci_core_image.selected.operating_system_version, "8") &&
-        can(regex("(?i)aarch64", data.oci_core_image.selected.display_name))
+        can(regex("^Oracle-Linux-8\\.[0-9]+-[0-9]", data.oci_core_image.selected.display_name))
       )
-      error_message = "Oracle Linux 8のaarch64プラットフォームイメージを選択してください。"
+      error_message = "選択したComputeシェイプに対応する標準Oracle Linux 8 x86_64プラットフォームイメージを選択してください。"
     }
   }
 }

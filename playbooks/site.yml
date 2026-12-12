@@ -25,10 +25,10 @@
       oracle_skills_url: "{{ oracle_skills_url }}"
       oracle_skills_revision: "{{ oracle_skills_revision }}"
   tasks:
-    - name: Validate Oracle Linux 8 on Arm64
+    - name: Validate Oracle Linux 8 on x86_64
       ansible.builtin.assert:
         that:
-          - ansible_facts.architecture == "aarch64"
+          - ansible_facts.architecture == "x86_64"
           - ansible_facts.distribution == "OracleLinux"
           - ansible_facts.distribution_major_version == "8"
 

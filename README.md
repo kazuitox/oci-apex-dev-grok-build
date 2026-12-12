@@ -14,14 +14,14 @@ Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開�
 
 | 対象 | 作成する内容 |
 | --- | --- |
-| 開発VM | VM.Standard.A1.Flex / **2 OCPU / 12 GB** / Oracle Linux 8.10 aarch64 / 公開IPv4 |
+| 開発VM | VM.Standard.E4.Flex または VM.Standard.E5.Flex / **2 OCPU・16 GB** / Oracle Linux 8.10 x86_64 / 公開IPv4 |
 | Boot Volume | 50 GB、Balanced（10 VPU/GB） |
 | ADB | Autonomous Database Serverless、Transaction Processing。**有料2 ECPU・20 GB**、LICENSE_INCLUDED、CPU/Storage自動拡張は無効。26ai（19cも選択可） |
 | VCN | 既定10.60.0.0/16、VM用Public Subnet 10.60.0.0/24、RM用Private Subnet 10.60.1.0/24 |
 | ネットワーク | Internet Gateway、Route Table、専用Security List、Resource Manager Private Endpoint |
 | Wallet取得用IAM（任意） | 開発VMに当該ADBのWallet取得だけを許可するポリシー。作成APIはホームリージョンへ送信 |
 | OCI Generative AI | 選択した既存コンパートメントに IAM ポリシー、Chicago の Project と API キーを配置 |
-| VMのツール | Oracle JDK 21 AArch64、SQLcl 26.2.2.233.1901、Grok Build CLI、Node.js 22、Git、Python 3.11、OCI SDK |
+| VMのツール | Oracle JDK 21 x86_64、SQLcl 26.2.2.233.1901、Grok Build CLI、Node.js 22、Git、Python 3.11、OCI SDK |
 | VM構成処理 | Ansible Core 2.19.8をVM上で実行。タスク進捗とPLAY RECAPをRMのApplyログへ表示 |
 | APEX初期設定 | 既定でAnsibleがDBユーザー・Workspace・APEX画面用ユーザーを `APEXLAB` で作成。初期パスワードはRMのADB ADMINと同じ |
 | APEXスキル | Oracle公式 `oracle/skills` の `apex/apexlang` をopcの `~/.agents/skills/apexlang` に登録 |
@@ -32,7 +32,7 @@ ADB付属のAPEX/ORDSを使用します。別のDBサーバーやORDSサーバ�
 flowchart LR
     R[Resource Manager Apply] --> P[RM Private Endpoint]
     P -->|SSH 22 / VMのプライベートIP| V
-    C[指定CIDRのPC] -->|SSH 22 / Internet Gateway| V[OL8 Arm VM\n2 OCPU / 12 GB]
+    C[指定CIDRのPC] -->|SSH 22 / Internet Gateway| V[OL8 x86_64 VM\n2 OCPU / 16 GB]
     C -->|HTTPS 443 / ADB ACL| A[ADB Serverless\nAPEX / Database Actions]
     C -->|mTLS 1522 + Wallet / ADB ACL| A
     V -->|SQLcl mTLS 1522| I[Internet Gateway]
@@ -68,15 +68,17 @@ DBバージョンの提供状況は配置リージョンで確認してくださ
 
 Oracle JDK 21はOCIの `ol8_oci_included` リポジトリから `jdk-21-headless` をdnfで導入します。Javaの参照先はRPMが管理する `/usr/java/jdk-21` です。以前のtar.gz版を導入したVMでも、再ApplyでRPM版へ切り替えます。旧 `/opt/apexlang/jdk` は削除しません。
 
-SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIをopcとして導入し、Apply時にバージョンを確認します。[Grok Build公式手順](https://docs.grok.com/build/overview)
+SQLclはx86_64のJDKで実行します。Grok Buildは公式インストーラーでLinux x86_64版をopcとして導入し、Apply時にバージョンを確認します。[Grok Build公式手順](https://docs.grok.com/build/overview)
 
 ## Resource Managerでのデプロイ
 
 1. スタックの作成画面を開く前に、OCI コンソール上部で Compute・ADB の配置リージョンを選びます。大阪に配置する場合は `ap-osaka-1` を選びます。Grok Build の推論用に、テナンシの Chicago（`us-chicago-1`）へのサブスクリプションも必要です。
 2. README 冒頭の **Deploy to Oracle Cloud** ボタンでスタックの作成画面を開きます。ボタンは最新の GitHub リリースから `oci-apex-dev-grok-build.zip` を取得します。作成画面の「名前」は編集できます。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apex-dev-grok-build.zip` を使います。
 3. Terraform は 1.5.x を選びます。作業ディレクトリの選択が表示される場合は、ZIP のルートを選びます。
-4. 既存のコンパートメントを選び、「A1 VMの可用性ドメイン」の一覧から正式な AD 名を選択します。Oracle Linux Arm64 イメージも同じリージョンから選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
+4. 既存のコンパートメントと開発VMの可用性ドメインを選びます。「Computeシェイプ」で E4 または E5 を選び、シェイプに対応する標準 Oracle Linux 8.10 x86_64 イメージを選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
 5. **Plan**で確認し、**Apply**します。ApplyログにAnsibleのTASKとPLAY RECAPが表示されます。VMのセットアップ後、TerraformがこのVM用の API キーを確認し、推論権限を作成します。
+
+既存の A1 スタックを更新する場合は、x86_64 のイメージを指定し直してください。開発VMの作業ファイルを退避し、適用前に Plan で VM とブート・ボリュームへの影響を確認してください。
 
 ### Folderを選択する場合
 
@@ -89,11 +91,11 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、展開先の
 | 入力 | 指定内容 |
 | --- | --- |
 | Compute・ADB の配置リージョン | OCI コンソール上部で選択。VM、ADB、ネットワーク、Resource Manager の Private Endpoint に共通。Grok Build の推論先は Chicago 固定 |
-| A1 VM の可用性ドメイン | スタックの作成画面で、選択したリージョンの一覧から正式な AD 名を指定。Plan／Apply の出力 `deployment_availability_domain` で確認できます。 |
+| 開発VMの可用性ドメイン | 配置リージョンの一覧から希望のシェイプに空きがある AD を指定。Plan／Apply の出力 `deployment_availability_domain` で確認できます。 |
+| Computeシェイプ | `VM.Standard.E4.Flex`（既定）または `VM.Standard.E5.Flex`。どちらも **2 OCPU・16 GB** 固定 |
 | コンパートメント | ネットワーク、VM、ADB、Generative AI Project・API キーを配置する既存コンパートメント |
 | 名前接頭辞（Prefix） | 既定 `apexlang`。ADBの自動名にも使用。IAMポリシー名にはスタックごとに異なる識別子を付加。既存スタックの更新では維持 |
-| 可用性ドメイン | A1の空き容量があるAD |
-| イメージ | **Oracle提供の標準Oracle Linux 8.10 aarch64 / UEK7**。x86_64や有償Marketplaceイメージは選ばない |
+| イメージ | 選択したシェイプに対応する **Oracle提供の標準Oracle Linux 8.10 x86_64 / UEK7** |
 | SSH公開鍵 | 例：`ssh-ed25519 AAAA...`。秘密鍵は入力しない |
 | 許可CIDR | ご自宅・会社等のグローバルIPv4 CIDR。複数はカンマ区切り。例示の `203.0.113.10/32` は実際の接続元に置換 |
 | ADB名を自動生成する | **既定は有効**。Prefixの英数字部分の先頭最大6文字＋8桁のランダム値で生成 |
@@ -498,7 +500,7 @@ ZIPの再生成：
 python3 scripts/build_zip.py
 ```
 
-`.terraform`、state、実値のtfvars、秘密鍵、Wallet、Git管理情報はZIPに含めません。検証の実行方法と実施結果は `tests/README.md` を参照してください。修正版の実環境でのPlan/Apply、OL8 Arm64でのAnsible実行、ADB接続、APEXアプリの生成・インポートは未検証です。
+`.terraform`、state、実値のtfvars、秘密鍵、Wallet、Git管理情報はZIPに含めません。検証の実行方法と実施結果は `tests/README.md` を参照してください。修正版の実環境でのPlan/Apply、OL8 x86_64でのAnsible実行、ADB接続、APEXアプリの生成・インポートは未検証です。
 
 ## 参考資料
 
@@ -508,4 +510,4 @@ python3 scripts/build_zip.py
 - [Internet GatewayとService Gatewayのルート制約](https://docs.oracle.com/en-us/iaas/Content/Network/Reference/known_issues_for_networking.htm)
 - [ADBのIAM Policy](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-database-iam-policies.html)
 - [Resource Managerのschema.yaml](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Concepts/terraformconfigresourcemanager_topic-schema.htm)
-- [OL8 Arm64 Node.js 22パッケージ](https://linux.oracle.com/errata/ELSA-2026-54530.html)
+- [Oracle Linux 8のNode.js 22パッケージ](https://linux.oracle.com/errata/ELSA-2026-105066.html)

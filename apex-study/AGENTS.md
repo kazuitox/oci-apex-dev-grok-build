@@ -48,7 +48,7 @@ Workspace名を `なし`、`none` 等で埋めない。既定は実際に作成�
 | 項目 | 設定・確認先 |
 | --- | --- |
 | 実行ユーザー | `opc`。SQLclとGrok Buildはsudoで起動しない |
-| VM | Oracle Linux 8 / Arm64、2 OCPU / 12 GB |
+| VM | Oracle Linux 8 / x86_64、2 OCPU / 16 GB |
 | DB | OCI Autonomous Database。APEXとORDSはADB側のマネージドサービス |
 | DB構成 | `/etc/apexlang/config.json` の `adb_ocid`、`adb_name`、`region`、`auto_wallet` |
 | SQL接続サービス | 設定ファイルの `adb_name` に `_low` を付ける |

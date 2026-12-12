@@ -4,7 +4,8 @@
 region               = "ap-osaka-1" # Compute・ADB共通。Grok Buildの推論先はChicago固定。
 name_prefix          = "apexlang"
 availability_domain  = "<選択したリージョンの正式な可用性ドメイン名>"
-image_ocid           = "ocid1.image.<OL8.10-aarch64の実際のOCID>"
+compute_shape        = "VM.Standard.E4.Flex" # VM.Standard.E5.Flexも選択可。2 OCPU・16 GB固定。
+image_ocid           = "ocid1.image.<OL8.10-x86_64の実際のOCID>"
 ssh_public_key       = "<OpenSSH形式の公開鍵>"
 allowed_client_cidrs = "203.0.113.10/32,198.51.100.0/24" # 説明用。実際の接続元に変更。
 vcn_cidr             = "10.60.0.0/16"

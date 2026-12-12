@@ -11,12 +11,12 @@ resource "oci_core_instance" "dev" {
   compartment_id      = var.compartment_ocid
   availability_domain = coalesce(local.selected_availability_domain, var.availability_domain)
   display_name        = "${var.name_prefix}-dev"
-  shape               = "VM.Standard.A1.Flex"
+  shape               = var.compute_shape
   freeform_tags       = local.tags
 
   shape_config {
     ocpus         = 2
-    memory_in_gbs = 12
+    memory_in_gbs = 16
   }
   create_vnic_details {
     subnet_id        = oci_core_subnet.public.id
