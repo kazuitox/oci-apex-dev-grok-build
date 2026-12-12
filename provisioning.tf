@@ -81,7 +81,7 @@ data "oci_resourcemanager_private_endpoint_reachable_ip" "vm" {
 
 # A failed provisioner taints this terraform_data resource, never the VM.
 resource "terraform_data" "configure" {
-  depends_on = [oci_identity_policy.wallet, terraform_data.grok_key_cleanup]
+  depends_on = [oci_identity_policy.wallet, oci_identity_policy.grok]
   triggers_replace = {
     instance    = oci_core_instance.dev.id
     config      = sha256(jsonencode(local.vm_config))

@@ -35,7 +35,7 @@ output "adb_display_name" {
 
 output "next_steps" {
   value      = var.initialize_apex ? "APEXLABのDBユーザー・Workspace・APEX画面用ユーザーを作成・検証済み。初期パスワードはRMに入力したADB ADMINと同じ。VMにopcでSSHし、apex-grokでGrok Buildを起動できます。" : "VMにopcでSSHし、apex-grokでGrok Buildを起動できます。APEXのWorkspaceとスキーマはREADMEの手順で準備してください。"
-  depends_on = [terraform_data.configure]
+  depends_on = [oci_identity_policy.grok_key]
 }
 
 output "apex_login" {
@@ -52,7 +52,7 @@ output "apex_login" {
 output "grok_start_command" {
   description = "opcでVMにSSHログインして実行。自動設定したOCI Generative AIを使い、AGENTS.mdを配置したディレクトリで起動します。"
   value       = "apex-grok"
-  depends_on  = [terraform_data.configure]
+  depends_on  = [oci_identity_policy.grok_key]
 }
 
 output "wallet_iam_enabled" {

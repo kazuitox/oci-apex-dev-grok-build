@@ -246,6 +246,7 @@ class ManagedGrokTests(unittest.TestCase):
             "reasoning_effort": "xhigh",
             "project_id": "ocid1.generativeaiproject.oc1.us-chicago-1.example",
             "compartment_id": "ocid1.compartment.oc1..example",
+            "key_name": "apex-grok-test-vm-project",
         }
         config = self.home / "grok.json"
         config.write_text(json.dumps(self.settings))
@@ -262,6 +263,11 @@ class ManagedGrokTests(unittest.TestCase):
         self.client.list_api_keys.return_value = OCIResponse(200, {}, SimpleNamespace(items=[]), None)
 
     def test_apply_prepares_profile_and_launch_uses_key_without_prompt(self):
+        created_key = SimpleNamespace(id=self.created.id, display_name=self.settings["key_name"])
+        self.client.list_api_keys.side_effect = [
+            OCIResponse(200, {}, SimpleNamespace(items=[]), None),
+            OCIResponse(200, {}, SimpleNamespace(items=[created_key]), None),
+        ]
         with mock.patch.object(sys, "argv", ["apex-grok", "--prepare"]), mock.patch("builtins.print") as log:
             self.launcher.main()
         log.assert_called_once_with("updated")
@@ -304,22 +310,23 @@ class ManagedGrokTests(unittest.TestCase):
         self.assertEqual(settings["models"]["default"], "oci-grok")
         self.assertEqual(settings["model"]["oci-grok"]["reasoning_effort"], "high")
 
-    def test_expired_key_is_replaced_and_only_this_projects_old_key_is_deleted(self):
+    def test_expired_secret_is_renewed_on_the_same_oci_key(self):
         self.directory.mkdir(parents=True)
         expires_at = datetime.now(timezone.utc) - timedelta(days=1)
         (self.directory / "api-key.json").write_text(json.dumps({
-            "project_id": self.settings["project_id"], "expires_at": expires_at.isoformat(),
-            "key_id": "expired", "secret": "expired-test-secret",
+            "key_name": self.settings["key_name"], "compartment_id": self.settings["compartment_id"],
+            "expires_at": expires_at.isoformat(), "key_id": self.created.id, "secret": "expired-test-secret",
         }))
-        name = self.launcher.key_display_name(self.settings["project_id"])
+        self.client.renew_api_key.return_value.data = self.created
         self.client.list_api_keys.return_value.data.items = [
-            SimpleNamespace(id="expired", display_name=name),
-            SimpleNamespace(id=self.created.id, display_name=name),
+            SimpleNamespace(id=self.created.id, display_name=self.settings["key_name"]),
             SimpleNamespace(id="unrelated", display_name="other-key"),
         ]
         self.assertEqual(self.launcher.managed_key(self.directory, self.settings, False),
                          ("test-only-api-key", True))
-        self.client.delete_api_key.assert_called_once_with("expired")
+        self.assertEqual(self.client.renew_api_key.call_args.args[0], self.created.id)
+        self.client.create_api_key.assert_not_called()
+        self.client.delete_api_key.assert_not_called()
 
 
 class TerraformTests(unittest.TestCase):
@@ -360,9 +367,17 @@ class TerraformTests(unittest.TestCase):
             'locals { grok_region = "us-chicago-1" }\n'
             'resource "terraform_data" "grok_region_guard" {\n  lifecycle {' + grok_guard
         )
+        iam_names = (ROOT / "iam.tf").read_text().split('\nresource "oci_identity_policy"', 1)[0]
+        (cls.fixture / "iam-names.tf").write_text(iam_names.replace(
+            "tls_private_key.provisioner.public_key_openssh", "var.fixture_provisioner_public_key"
+        ))
         (cls.fixture / "api-responses.tf").write_text('''
 variable "fixture_chicago_state" {
   default = "READY"
+}
+
+variable "fixture_provisioner_public_key" {
+  default = "fixture-key-for-first-stack"
 }
 
 locals {
@@ -401,6 +416,17 @@ locals {
 
     def test_terraform_accepts_valid_inputs(self):
         self.run_tf("plan", "-input=false", "-lock=false")
+
+    def test_policy_name_prefix_is_stable_per_stack_even_with_fixed_adb_names(self):
+        expression = "local.iam_policy_name_prefix\n"
+        first = self.run_tf("console", text_input=expression)
+        same = self.run_tf("console", "-var=generate_adb_name=false", text_input=expression)
+        second = self.run_tf(
+            "console", "-var=fixture_provisioner_public_key=fixture-key-for-second-stack", text_input=expression
+        )
+        self.assertEqual(first.stdout, same.stdout)
+        self.assertNotEqual(first.stdout, second.stdout)
+        self.assertRegex(json.loads(first.stdout), r"^apexlang-[a-f0-9]{16}$")
 
     def test_grok_requires_a_ready_chicago_subscription(self):
         self.run_tf("plan", "-input=false", "-lock=false")
@@ -866,11 +892,32 @@ apexla1a2b3c4d_high = (description=(address=(host=high.example)(port=1522)))
 
 
 class SourceTests(unittest.TestCase):
+    def test_grok_reuses_the_selected_compartment_and_authorizes_one_key(self):
+        with (ROOT / "generative_ai.tf").open() as stream:
+            config = hcl2.load(stream)
+        resources = {
+            kind.strip('"') + "." + name.strip('"'): value
+            for block in config["resource"] for kind, instances in block.items()
+            for name, value in instances.items()
+        }
+        self.assertNotIn("oci_identity_compartment.grok", resources)
+        self.assertEqual(resources["oci_generative_ai_project.grok"]["compartment_id"], "${var.compartment_ocid}")
+        key_policy = resources["oci_identity_policy.grok_key"]
+        self.assertEqual(key_policy["compartment_id"], "${var.compartment_ocid}")
+        self.assertIn("local.iam_policy_name_prefix", resources["oci_identity_policy.grok"]["name"])
+        self.assertIn("local.iam_policy_name_prefix", key_policy["name"])
+        self.assertIn("request.principal.id", key_policy["statements"][0])
+        self.assertNotIn("request.principal.compartment.id", key_policy["statements"][0])
+        for statement in key_policy["statements"][1:]:
+            self.assertIn("request.instance.id", statement)
+            self.assertIn("target.resource.id", statement)
+
     def test_wallet_policy_limits_access_without_a_dynamic_group(self):
         with (ROOT / "iam.tf").open() as stream:
             resources = hcl2.load(stream)["resource"]
         self.assertEqual(len(resources), 1)
         wallet = resources[0]['"oci_identity_policy"']['"wallet"']
+        self.assertIn("local.iam_policy_name_prefix", wallet["name"])
         self.assertIn("var.create_wallet_iam", wallet["count"])
         self.assertEqual(len(wallet["statements"]), 1)
         statement = wallet["statements"][0]

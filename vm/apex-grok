@@ -85,64 +85,71 @@ def key_client(region):
     )
 
 
-def key_display_name(project):
-    return f"apex-grok-{project.rsplit('.', 1)[-1][-24:]}"
-
-
-def delete_key(client, key_id):
+def delete_key(client, compartment, key_id):
     try:
         client.delete_api_key(key_id)
     except oci.exceptions.ServiceError as exc:
-        if exc.status != 404:
+        # OCI can also return 404 when the caller lacks deletion permission.
+        if exc.status != 404 or client.list_api_keys(compartment, id=key_id).data.items:
             raise
 
 
-def remove_old_keys(client, compartment, display_name, keep=None):
+def find_keys(client, compartment, display_name):
     result = oci.pagination.list_call_get_all_results(
         client.list_api_keys, compartment, display_name=display_name
     )
-    for key in result.data:
-        if key.display_name == display_name and key.id != keep:
-            delete_key(client, key.id)
+    return [key for key in result.data if key.display_name == display_name]
 
 
 def managed_key(directory, settings, prepare):
     cache = directory / "api-key.json"
-    project = settings["project_id"]
     compartment = settings["compartment_id"]
-    display_name = key_display_name(project)
+    display_name = settings["key_name"]
     now = datetime.now(timezone.utc)
     existing = json.loads(cache.read_text()) if cache.exists() else {}
-    current = existing.get("project_id") == project and (
+    matches = existing.get("key_name") == display_name and existing.get("compartment_id") == compartment
+    current = matches and (
         datetime.fromisoformat(existing["expires_at"]) > now and bool(existing["secret"].strip())
     )
     if current and not prepare:
         return existing["secret"], False
 
     client = key_client(settings["region"])
-    if not current:
-        expires_at = now.replace(microsecond=0) + timedelta(days=89)
+    keys = find_keys(client, compartment, display_name)
+    if len(keys) > 1:
+        raise RuntimeError("More than one OCI API key matches the development VM")
+    if current:
+        if keys and keys[0].id == existing["key_id"]:
+            return existing["secret"], False
+        # During provisioning Terraform also needs to see the same key in the list.
+        # Reuse the saved secret on retry instead of creating a second key.
+        raise RuntimeError("The saved OCI API key is not visible yet")
+
+    expires_at = now.replace(microsecond=0) + timedelta(days=89)
+    key_details = oci.generative_ai.models.KeyDetails(key_name="grok-build", time_expiry=expires_at)
+    if keys:
+        details = oci.generative_ai.models.RenewApiKeyDetails(details=key_details)
+        response = client.renew_api_key(keys[0].id, details).data
+    else:
         details = oci.generative_ai.models.CreateApiKeyDetails(
-            compartment_id=compartment,
-            display_name=display_name,
-            key_details=[oci.generative_ai.models.KeyDetails(
-                key_name="grok-build", time_expiry=expires_at,
-            )],
+            compartment_id=compartment, display_name=display_name, key_details=[key_details],
         )
         response = client.create_api_key(details, retry_strategy=oci.retry.DEFAULT_RETRY_STRATEGY).data
-        item = next((key for key in response.keys or [] if key.key_name == "grok-build"), None)
-        if item is None or not item.key or not item.key.strip():
-            delete_key(client, response.id)
-            raise RuntimeError("CreateApiKey returned no usable secret")
-        existing = {
-            "project_id": project,
-            "key_id": response.id,
-            "secret": item.key,
-            "expires_at": item.time_expiry.isoformat(),
-        }
-        write_private_file(cache, json.dumps(existing))
-    remove_old_keys(client, compartment, display_name, keep=existing["key_id"])
-    return existing["secret"], not current
+    item = next((key for key in response.keys or [] if key.key_name == "grok-build"), None)
+    if item is None or not item.key or not item.key.strip():
+        raise RuntimeError("OCI did not return a usable API key secret")
+    write_private_file(cache, json.dumps({
+        "compartment_id": compartment,
+        "key_name": display_name,
+        "key_id": response.id,
+        "secret": item.key,
+        "expires_at": item.time_expiry.isoformat(),
+    }))
+    if prepare and not keys:
+        listed_ids = [key.id for key in find_keys(client, compartment, display_name)]
+        if listed_ids != [response.id]:
+            raise RuntimeError("The new OCI API key is not uniquely visible yet")
+    return item.key, True
 
 
 def main():
@@ -150,7 +157,7 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--configure", action="store_true", help="refresh the Grok profile")
     action.add_argument("--prepare", action="store_true", help=argparse.SUPPRESS)
-    action.add_argument("--remove-managed-keys", nargs=3, help=argparse.SUPPRESS)
+    action.add_argument("--remove-managed-keys", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)
     directory = Path.home() / ".local/share/apexlang/grok"
@@ -159,8 +166,14 @@ def main():
         with (directory / "api-key.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if args.remove_managed_keys:
-                region, compartment, project = args.remove_managed_keys
-                remove_old_keys(key_client(region), compartment, key_display_name(project))
+                region, compartment, project, *key_ids = args.remove_managed_keys
+                client = key_client(region)
+                if not key_ids:
+                    # The previous Terraform state passes the project rather than the key OCID.
+                    legacy_name = f"apex-grok-{project.rsplit('.', 1)[-1][-24:]}"
+                    key_ids = [key.id for key in find_keys(client, compartment, legacy_name)]
+                for key_id in key_ids:
+                    delete_key(client, compartment, key_id)
                 (directory / "api-key.json").unlink(missing_ok=True)
                 return
             if MANAGED_CONFIG.exists():

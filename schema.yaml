@@ -45,7 +45,8 @@ variables:
     visible: false
   compartment_ocid:
     type: oci:identity:compartment:id
-    title: リソースを作成するコンパートメント
+    title: リソースを配置する既存コンパートメント
+    description: ネットワーク、VM、ADB、Generative AIのProjectとAPIキーをこのコンパートメントに配置します。
     required: true
   use_always_free:
     type: boolean
@@ -59,7 +60,7 @@ variables:
     type: string
     title: リソース名のPrefix（接頭辞）
     description: >-
-      ADBの自動名にも使用します。複数スタックではIAM名の重複を避けるため別のPrefixを入力してください。
+      ADBの自動名にも使用します。IAMポリシー名にはスタックごとに異なる識別子が付きます。
       既存スタックの更新では現在の値を維持してください。
     default: apexlang
     required: true

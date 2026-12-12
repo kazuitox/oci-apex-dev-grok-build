@@ -5,7 +5,7 @@ variable "tenancy_ocid" {
 
 variable "compartment_ocid" {
   type        = string
-  description = "ネットワーク、VM、ADBを作成する既存コンパートメント。"
+  description = "ネットワーク、VM、ADB、Generative AIリソースを作成する既存コンパートメント。"
 }
 
 variable "region" {
