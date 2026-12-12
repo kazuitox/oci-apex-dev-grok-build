@@ -133,8 +133,8 @@ variables:
     maxLength: 30
   create_wallet_iam:
     type: boolean
-    title: Wallet自動取得用Dynamic Group・Policyを作成
-    description: Dynamic Group作成権限が必要です。VMには当該DBのWallet取得だけを許可。無効時はWalletを手動配置してください。
+    title: Wallet自動取得用のIAMポリシーを作成
+    description: この開発VMに当該DBのWallet取得だけを許可します。無効時はWalletを手動配置してください。
     default: true
   grok_version:
     type: string

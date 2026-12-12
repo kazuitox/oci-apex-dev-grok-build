@@ -866,6 +866,19 @@ apexla1a2b3c4d_high = (description=(address=(host=high.example)(port=1522)))
 
 
 class SourceTests(unittest.TestCase):
+    def test_wallet_policy_limits_access_without_a_dynamic_group(self):
+        with (ROOT / "iam.tf").open() as stream:
+            resources = hcl2.load(stream)["resource"]
+        self.assertEqual(len(resources), 1)
+        wallet = resources[0]['"oci_identity_policy"']['"wallet"']
+        self.assertIn("var.create_wallet_iam", wallet["count"])
+        self.assertEqual(len(wallet["statements"]), 1)
+        statement = wallet["statements"][0]
+        self.assertIn("to read autonomous-databases in compartment id ${var.compartment_ocid}", statement)
+        self.assertIn("where all {request.instance.id = '${oci_core_instance.dev.id}'", statement)
+        self.assertIn("target.id = '${oci_database_autonomous_database.lab.id}'", statement)
+        self.assertIn("request.operation = 'GenerateAutonomousDatabaseWallet'", statement)
+
     def test_rm_ssh_path_is_internal_and_limited_to_the_vm(self):
         def resources(filename):
             with (ROOT / filename).open() as stream:

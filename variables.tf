@@ -127,7 +127,7 @@ variable "initialize_apex" {
 variable "create_wallet_iam" {
   type        = bool
   default     = true
-  description = "Wallet自動取得用Dynamic Group/Policyを作成。IAM作成権限がない場合はfalseにし、Walletを手動配置します。"
+  description = "開発VMにWalletの自動取得を許可するIAMポリシーを作成。ポリシーを作成できない場合はfalseにし、Walletを手動配置します。"
 }
 
 variable "grok_version" {

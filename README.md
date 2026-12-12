@@ -15,7 +15,7 @@ Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開�
 | ADB | Autonomous Database Serverless、Transaction Processing。**既定は有料2 ECPU・20 GB**、LICENSE_INCLUDED、CPU/Storage自動拡張は無効。Always Free選択時は1 OCPU・20 GB。26ai（19cも選択可） |
 | VCN | 既定10.60.0.0/16、VM用Public Subnet 10.60.0.0/24、RM用Private Subnet 10.60.1.0/24 |
 | ネットワーク | Internet Gateway、Route Table、専用Security List、Resource Manager Private Endpoint |
-| IAM（任意） | 対象VMだけを含むDynamic Group、当該ADBのWallet取得だけを許可するPolicy。作成APIはホームリージョンへ送信 |
+| Wallet取得用IAM（任意） | 開発VMに当該ADBのWallet取得だけを許可するポリシー。作成APIはホームリージョンへ送信 |
 | OCI Generative AI | 専用の子コンパートメントとIAM Policy、ChicagoのProjectとAPIキー |
 | VMのツール | Oracle JDK 21 AArch64、SQLcl 26.2.2.233.1901、Grok Build CLI、Node.js 22、Git、Python 3.11、OCI SDK |
 | VM構成処理 | Ansible Core 2.19.8をVM上で実行。タスク進捗とPLAY RECAPをRMのApplyログへ表示 |
@@ -63,7 +63,7 @@ Security Listはstatefulです。ADB用ポートをVMの着信ルールに追加
 
 有料構成は通常のTransaction Processingの最小サイズを使用します。ホームリージョン以外ではVMとBoot Volumeも通常課金の対象です。[ADBのECPU・ストレージ最小値](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-compute-models.html)
 
-VM・ADB・VCNは指定リージョン、Generative AIのProjectとAPIキーはChicagoに作成します。コンパートメント・Dynamic Group・Policyの管理APIはホームリージョンへ送ります。ホームリージョンはリージョン購読情報から自動取得します。[OCIのIAMとホームリージョン](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingregions.htm)
+VM・ADB・VCNは指定リージョン、Generative AIのProjectとAPIキーはChicagoに作成します。コンパートメントとIAMポリシーの管理APIはホームリージョンへ送ります。ホームリージョンはリージョン購読情報から自動取得します。[OCIのIAMとホームリージョン](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingregions.htm)
 
 ### Always Freeを選ぶ場合
 
@@ -113,7 +113,7 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、`schema.yaml
 | ADB名を自動生成する | **既定は有効**。Prefixの英数字部分の先頭最大6文字＋8桁のランダム値で生成 |
 | 固定データベース名 | 自動生成を無効にした場合のみ使用。**同一テナンシ・同一リージョン全体で一意**の名前。別コンパートメントのADBとも重複不可 |
 | 共通の初期パスワード | ADMINとAPEXLABで共用。12〜30文字、大文字・小文字・数字を含む。二重引用符・制御文字・`admin`・`apexlab`は不可 |
-| Wallet自動取得IAM | 通常は有効。Dynamic Group/Policy作成権限がない場合は無効にして手動配置 |
+| Wallet自動取得IAM | 通常は有効。対象コンパートメントにIAMポリシーを作成できない場合は無効にして手動配置 |
 | APEX自動初期化 | 既定は有効。APEXLABのDBユーザー・Workspace・APEXユーザーを作成し、共通パスワードを設定。手動Walletの場合は無効にする |
 | Grok Buildバージョン | 既定 `latest`。必要なら公式配布の固定バージョン |
 | Ansible再実行番号 | 既定 `1`。成功済みの同じ設定を再実行したいときに変更 |
@@ -185,9 +185,9 @@ SQLclのバージョン確認はopcで行い、さらに同じユーザーで `/
 
 VM作成時にユーザーの公開鍵と、Terraformが生成したRM用のED25519公開鍵を登録します。生成した秘密鍵はTerraformのSSH接続で使います。**生成鍵はTerraform stateに保存されます。** スタック変数・stateへのアクセス権を限定してください。
 
-実行者には、Compute・VCN・ADBの管理権限に加え、Resource ManagerのPrivate Endpoint管理とVCN利用権限が必要です。Wallet自動取得を有効にする場合はDynamic Groupと対象コンパートメントのPolicyを作成する権限も必要です。[Private Endpointの必要権限](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/private-endpoints.htm)
+実行者には、Compute・VCN・ADBの管理権限に加え、Resource ManagerのPrivate Endpoint管理とVCN利用権限が必要です。Wallet自動取得を有効にする場合は対象コンパートメントでIAMポリシーを作成する権限も必要です。[Private Endpointの必要権限](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/private-endpoints.htm)
 
-VM用Policyは `read autonomous-databases` を **当該ADBのOCID** と **GenerateAutonomousDatabaseWallet操作** に限定します。Ansibleから確定したADB OCIDを設定するため、ADB一覧参照は不要です。Wallet取得はIAM反映待ちを考慮して30秒間隔で最大120回再試行し、成功しない場合はApplyを失敗させます。ZIP形式やWallet内容の検証に失敗した場合は、再試行せずApplyを失敗させます。
+Wallet取得用のIAMポリシーは、**開発VMのOCID**、**当該ADBのOCID**、**GenerateAutonomousDatabaseWallet操作**を一致条件にします。対象VMをポリシーで直接指定するため、動的グループの作成は不要です。Wallet取得はIAM反映待ちを考慮して30秒間隔で最大120回再試行し、成功しない場合はApplyを失敗させます。ZIP形式やWallet内容の検証に失敗した場合は、再試行せずApplyを失敗させます。[OCIのIAM条件変数](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/policyreference_topic-General_Variables_for_All_Requests.htm)
 
 WalletのHTTPレスポンスは `iter_content()` で読み、HTTPのgzip/deflate圧縮を解除したデータをZIPとして検証します。受信サイズの上限はHTTP圧縮を解除した後の16 MiBです。圧縮を解除せず `raw.stream(..., decode_content=False)` で読むと、有効なWalletでも `BadZipFile` になる場合があります。[Requestsのストリーム読み取り仕様](https://requests.readthedocs.io/en/latest/user/quickstart/#raw-response-content)
 
@@ -199,7 +199,7 @@ WALLET RETRY: stage=generate_wallet error=ServiceError http_status=404 code=NotA
 
 `stage=instance_principal` はVMの認証情報取得、`generate_wallet` はWallet生成APIの呼び出し、`download_wallet` はレスポンスの読み取り、`validate_wallet` はZIP形式・内容の検証、`local` は設定読み込みやファイル保存などを示します。401/403/404は認証・権限・対象ADBを確認し、429/5xxはサービス側の一時的な制限・障害も確認してください。HTTPステータスが `None` の場合は例外の種類も確認します。
 
-Dynamic Groupのマッチングルール変更は、反映に約1時間かかる場合があります。ただし、リトライ表示だけでIAM反映待ちと断定せず、エラーの内容を確認してください。[OracleのDynamic Group反映時間](https://docs.oracle.com/en-us/iaas/Content/Identity/dynamicgroups/Updating_Dynamic_Groups.htm)
+旧構成でWallet取得用の動的グループを作成済みのスタックでは、Planにそのグループの削除とIAMポリシーの更新が表示されます。動的グループの上限でApplyが停止したスタックは、修正版のZIPに構成を差し替え、同じスタックでPlan／Applyを再実行します。
 
 ## 作成後の確認
 
