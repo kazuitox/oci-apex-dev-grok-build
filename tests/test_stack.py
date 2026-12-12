@@ -298,15 +298,32 @@ class ManagedGrokTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE((self.directory / "api-key.json").stat().st_mode), 0o600)
         self.assertEqual(self.client.create_api_key.call_args.args[0].compartment_id,
                          self.settings["compartment_id"])
-        with (
-            mock.patch.object(sys, "argv", ["apex-grok"]),
-            mock.patch.object(self.launcher.os, "chdir"),
-            mock.patch.object(self.launcher.os, "execve") as launch,
-            mock.patch.object(self.launcher.getpass, "getpass", side_effect=AssertionError),
+        self.launcher.key_client.reset_mock()
+        cli = self.home / ".local/bin/grok"
+        for command, options, open_workspace in (
+            ("apex-grok", [], True),
+            ("/opt/apexlang/bin/grok", [], True),
+            ("/opt/apexlang/bin/grok", ["-m", "oci-grok-low"], False),
         ):
-            self.launcher.main()
-        self.client.create_api_key.assert_called_once()
-        self.assertEqual(launch.call_args.args[2]["OCI_GENAI_API_KEY"], "test-only-api-key")
+            with (
+                self.subTest(command=command, options=options),
+                mock.patch.object(sys, "argv", [command, *options]),
+                mock.patch.object(Path, "cwd", return_value=self.home),
+                mock.patch.object(self.launcher.os, "chdir") as chdir,
+                mock.patch.object(self.launcher.os, "execve") as launch,
+                mock.patch.object(self.launcher.getpass, "getpass", side_effect=AssertionError),
+            ):
+                self.launcher.main()
+                executable, argv, env = launch.call_args.args
+                self.assertEqual(executable, cli)
+                self.assertEqual(argv, [str(cli), *options])
+                self.assertEqual(env["OCI_GENAI_API_KEY"], "test-only-api-key")
+                self.assertEqual(env["GROK_HOME"], str(self.directory))
+                if open_workspace:
+                    chdir.assert_called_once_with(self.home / "projects/apex-study")
+                else:
+                    chdir.assert_not_called()
+        self.launcher.key_client.assert_not_called()
 
     def test_grok_47_defaults_to_high_when_no_effort_is_set(self):
         self.directory.mkdir(parents=True)

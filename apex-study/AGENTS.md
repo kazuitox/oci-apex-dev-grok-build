@@ -15,7 +15,7 @@ Grok Build自身によるひな形生成・構文検証は `sql -L /nolog` で�
 1. Resource Managerでデプロイする。既定の `initialize_apex = true` では、AnsibleがDBユーザー・Workspace・APEX画面用ユーザーをすべて `APEXLAB` で作成する。
 2. CREATE SESSION・DWROLE・DATA quota unlimitedを設定し、APEX 26.1以上、APEXLABでのDB接続、Workspaceの関連付け、APEXアカウントのパスワードを検証する。
 3. 検証結果は `/var/lib/apexlang/apex-ready.json`。`adb_ocid` と `adb_name` が `/etc/apexlang/config.json` と一致し、`database_login_verified` / `apex_account_password_verified` がtrueなら、その時刻に初期設定確認済み。WebでWorkspaceを作成させたり、同じ権限を再付与させたりしない。
-4. `/home/opc/projects/apex-study` で `apex-grok` を起動してアプリを作成する。Project OCIDとAPIキーは配備時に設定済みなので、利用者に質問しない。
+4. `/home/opc/projects/apex-study` で `grok` を起動してアプリを作成する。Project OCIDとAPIキーは配備時に設定済みなので、利用者に質問しない。
 
 **初期パスワードは、DB ADMIN・DB APEXLAB・APEX画面用APEXLABですべて同じ。RMで指定したADB ADMINパスワードを使う。** 実値は初期化完了・失敗時にVMから削除する。通常の設定・AGENTS.md・プロンプト・ログには含めない。SQLclの保存接続は作成しない。手動接続するときは `adb-connect APEXLAB` のプロンプトでユーザーが入力する。
 
@@ -56,7 +56,7 @@ Workspace名を `なし`、`none` 等で埋めない。既定は実際に作成�
 | 対話DB接続ヘルパー | `adb-connect <Database User>`。初回接続確認・DB反映時に使う。SQLclの保存接続名ではない |
 | SQLcl | `/usr/local/bin/sql` → `/opt/apexlang/sqlcl`。構築時の指定は26.2.2.233.1901 |
 | Java | `/opt/apexlang/jdk`、JDK 21 |
-| Grok Build | `/usr/local/bin/apex-grok` |
+| Grok Build | `grok` |
 | Oracle APEXlangスキル | `/home/opc/.agents/skills/apexlang/SKILL.md` |
 | シェル設定 | `/etc/profile.d/apexlang.sh`。LANG / LC_ALLは `en_US.UTF-8` |
 | 構築状況 | `apexlang-status`、`/var/lib/apexlang/tool-versions.txt`、`/var/lib/apexlang/apex-ready.json` |
@@ -292,7 +292,7 @@ DBセットアップ成功、アプリインポート成功、ブラウザ動作
 
 ## Grok Buildの起動位置
 
-この `AGENTS.md` がある `/home/opc/projects/apex-study` で `apex-grok` を起動し、対象アプリの子ディレクトリを指定する。
+この `AGENTS.md` がある `/home/opc/projects/apex-study` で `grok` を起動し、対象アプリの子ディレクトリを指定する。
 Gitのプロジェクトルートがない場合、子ディレクトリで起動しても親の `AGENTS.md` が自動で読まれるとは限らない。
 子ディレクトリで起動する場合は指示の読み込みを確認し、既存の指示ファイルを上書きしない。
 

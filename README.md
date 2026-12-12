@@ -4,7 +4,7 @@
 
 Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開発VMとAPEX付きADBを作成します。
 
-開発VM上のGrok Buildから、ChicagoのOCI Generative AI Responses APIで `xai.grok-4.7` を呼び出す構成です。ProjectとAPIキーはResource ManagerのApplyで準備し、VMにSSHして `apex-grok` を実行すると使えます。OCI Generative AIは推論リクエストをxAIへ転送します。[OracleのGrok 4.7モデル情報](https://docs.oracle.com/en-us/iaas/Content/generative-ai/x-ai-grok-4-7.htm)
+開発VM上のGrok Buildから、ChicagoのOCI Generative AI Responses APIで `xai.grok-4.7` を呼び出す構成です。ProjectとAPIキーはResource ManagerのApplyで準備し、VMにSSHして `grok` を実行すると使えます。OCI Generative AIは推論リクエストをxAIへ転送します。[OracleのGrok 4.7モデル情報](https://docs.oracle.com/en-us/iaas/Content/generative-ai/x-ai-grok-4-7.htm)
 
 ## 構成
 
@@ -251,7 +251,7 @@ apexlang-status
 ### 初回準備からアプリ作成までの順序
 
 1. **RMでデプロイ**し、Applyの成功を確認する。既定の `initialize_apex = true` では下記のDB・APEX初期設定も完了してから成功になります。
-2. VMに `opc` でSSHし、`apex-grok` を実行する。Apply時に設定したProjectとAPIキーで起動する。
+2. VMに `opc` でSSHし、`grok` を実行する。Apply時に設定したProjectとAPIキーで起動する。
 3. **Grok Buildでアプリを作成**する。AGENTS.mdの情報でソースを生成・検証し、DBへ反映する段階で開発用DB接続を使う。アプリ自体やSQLcl保存接続は配備時に作成しない。
 4. **ブラウザでアプリを確認**する。WorkspaceをWebで事前作成する操作は不要。
 
@@ -314,7 +314,7 @@ Ansible が `/home/opc/projects/apex-study` と、その中の `AGENTS.md` を o
 ```bash
 source /etc/profile.d/apexlang.sh
 cd /home/opc/projects/apex-study
-apex-grok
+grok
 ```
 
 開始プロンプトの例です。DBへの接続をアプリ作成の前提にせず、Workspace名も入力しません。
@@ -420,9 +420,9 @@ commit;
 ### Grok Buildの自動設定と動作確認
 
 1. ApplyでTerraformが選択した既存コンパートメントにProjectを作成します。Ansibleから起動するVM上のヘルパーがインスタンスプリンシパルでAPIキーを発行し、Grok BuildにProject OCIDを設定します。Terraformはキーのメタデータからこのスタックのキーを特定し、そのキーのOCIDにResponses APIの権限を付けます。[OracleのAPIキー権限設定](https://docs.oracle.com/en-us/iaas/Content/generative-ai/add-api-permission.htm)
-2. VMに `opc` でSSHして `apex-grok` を実行します。標準の `~/.grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。APEX 用の Grok ホームは同じ TOML を参照します。新規セッションは **Grok 4.7 (high)** で始まり、起動後に Grok Build のモデル選択画面でほかのレベルに切り替えられます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference)
-3. APIキーの実値はVMの `opc` 専用ファイル（権限 `0600`）に保持し、Grok Buildの環境変数に渡します。Terraform state、RMの出力・ログ、Grok Buildの `config.toml` には含めません。有効期限後の起動時は、同じAPIキーのシークレットを再生成します。
-4. 手動設定済みのVMにも、同じスタックの構成ZIPを更新してPlan・Applyすると自動設定が反映されます。その後は通常どおり `apex-grok` を実行します。従来の手動発行キーは、他で使われていないことを確認してからOCIで失効させてください。
+2. VMに `opc` でSSHして `grok` を実行します。標準の `~/.grok/config.toml` に Grok 4.7 の `low`、`medium`、`high`、`xhigh` を個別に登録します。APEX 用の Grok ホームは同じ TOML を参照します。新規セッションは **Grok 4.7 (high)** で始まり、起動後に Grok Build のモデル選択画面でほかのレベルに切り替えられます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference)
+3. Applyで取得したAPIキーの実値はVMの `opc` 専用ファイル（権限 `0600`）に保持します。`grok` の起動時に読み込み、起動する CLI の環境にだけ `OCI_GENAI_API_KEY` を設定します。有効期限後の起動時は、同じAPIキーのシークレットを再生成します。Terraform state、RMの出力・ログ、Grok Buildの `config.toml` には実値を含めません。
+4. `grok` での起動に対応する前にデプロイしたVMでは、`apex-grok` で同じキーを使って起動できます。既存スタックにも反映する場合は、同じスタックの構成ZIPを更新してPlan・Applyし、再度SSHでログインしてください。
 
 #### 以前のスタックで専用の子コンパートメントを作成済みの場合
 

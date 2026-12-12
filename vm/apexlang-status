@@ -33,5 +33,5 @@ print('Workspace / DB schema / APEX user: APEXLAB')
 print('Initial password: same as the RM ADB ADMIN password; browser login not tested')
 PY
 then :; else status=1; fi
-printf '\nNext: apex-grok\n'
+printf '\nNext: grok\n'
 exit "$status"

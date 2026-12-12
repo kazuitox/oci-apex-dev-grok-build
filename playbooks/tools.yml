@@ -204,6 +204,9 @@
       export LC_ALL=en_US.UTF-8
       export JAVA_HOME={{ java_home }}
       export PATH="$HOME/.local/bin:$JAVA_HOME/bin:/usr/local/bin:$PATH"
+      if [ "$(id -un)" = opc ]; then
+        export PATH="{{ app_dir }}/bin:$PATH"
+      fi
     dest: /etc/profile.d/apexlang.sh
     mode: "0644"
 
@@ -218,6 +221,32 @@
     block: |
       export LANG=en_US.UTF-8
       export LC_ALL=en_US.UTF-8
+
+- name: Put the managed Grok launcher first in opc Bash sessions
+  ansible.builtin.blockinfile:
+    path: "{{ dev_home }}/.bashrc"
+    marker: "# {mark} APEXLANG GROK PATH"
+    block: |
+      case "$PATH" in
+        {{ app_dir }}/bin:*) ;;
+        *) export PATH="{{ app_dir }}/bin:$PATH" ;;
+      esac
+
+- name: Prepare the managed Grok command directory
+  ansible.builtin.file:
+    path: "{{ app_dir }}/bin"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the managed grok command
+  ansible.builtin.file:
+    src: "{{ app_dir }}/apex-grok"
+    dest: "{{ app_dir }}/bin/grok"
+    state: link
+    owner: root
+    group: root
 
 - name: Install connection helper links
   ansible.builtin.file:

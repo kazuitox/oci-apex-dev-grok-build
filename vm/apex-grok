@@ -181,12 +181,19 @@ def managed_key(directory, settings, prepare):
 
 
 def main():
+    native_command = Path(sys.argv[0]).name == "grok"
+    cli = Path.home() / ".local/bin/grok"
+    cli_args = sys.argv[1:] if native_command else []
+    if cli_args in (["--version"], ["-V"], ["--help"], ["-h"]):
+        os.execve(cli, [str(cli), *cli_args], os.environ)
+        return
+
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--configure", action="store_true", help="refresh the Grok profile")
     action.add_argument("--prepare", action="store_true", help=argparse.SUPPRESS)
     action.add_argument("--remove-managed-keys", nargs="+", help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    args = parser.parse_args([] if native_command else None)
     os.umask(0o077)
     directory = Path.home() / ".local/share/apexlang/grok"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -226,9 +233,9 @@ def main():
     if not key.strip():
         sys.exit("An OCI Generative AI API key is required")
     env = dict(os.environ, GROK_HOME=str(directory), OCI_GENAI_API_KEY=key)
-    os.chdir(Path.home() / "projects/apex-study")
-    cli = Path.home() / ".local/bin/grok"
-    os.execve(cli, [str(cli)], env)
+    if not native_command or (not cli_args and Path.cwd() == Path.home()):
+        os.chdir(Path.home() / "projects/apex-study")
+    os.execve(cli, [str(cli), *cli_args], env)
 
 
 if __name__ == "__main__":
