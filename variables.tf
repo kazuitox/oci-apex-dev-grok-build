@@ -10,13 +10,7 @@ variable "compartment_ocid" {
 
 variable "region" {
   type        = string
-  description = "VM・ADB・ネットワークの配置リージョン。Always Free選択時のみホームリージョンが必要。"
-}
-
-variable "use_always_free" {
-  type        = bool
-  default     = false
-  description = "trueはホームリージョンのAlways Free構成。false（既定）は有料ADB 2 ECPU / 20 GBで、ホームリージョン以外にも配置できます。有償テナンシかどうかからは自動判定しません。"
+  description = "VM・ADB・ネットワークを配置する購読済みリージョン。"
 }
 
 variable "availability_domain" {
@@ -98,7 +92,7 @@ variable "adb_name" {
 variable "adb_version" {
   type        = string
   default     = "26ai"
-  description = "対象リージョン・料金モードで提供されるDBバージョン。APEX自体は26.1以降が必要です。"
+  description = "配置リージョンで提供されるDBバージョン。APEX自体は26.1以降が必要です。"
   validation {
     condition     = contains(["19c", "26ai"], var.adb_version)
     error_message = "19cまたは26aiを選択してください。"

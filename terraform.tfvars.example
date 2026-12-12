@@ -3,7 +3,6 @@
 # Resource Managerではコンソールで配置リージョン、フォームで既存コンパートメントと可用性ドメインを選びます。
 region               = "ap-osaka-1" # Compute・ADB共通。Grok Buildの推論先はChicago固定。
 name_prefix          = "apexlang"
-use_always_free      = false # 大阪等の非ホームリージョンで有料構成を使う場合。
 availability_domain  = "<選択したリージョンの正式な可用性ドメイン名>"
 image_ocid           = "ocid1.image.<OL8.10-aarch64の実際のOCID>"
 ssh_public_key       = "<OpenSSH形式の公開鍵>"

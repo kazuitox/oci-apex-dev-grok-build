@@ -6,6 +6,8 @@
 
 Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開発VMとAPEX付きADBを作成します。
 
+デプロイには、OCI Generative AIを利用できる**有償OCIテナンシ**が必要です。
+
 開発VM上のGrok Buildから、ChicagoのOCI Generative AI Responses APIで `xai.grok-4.7` を呼び出す構成です。ProjectとAPIキーはResource ManagerのApplyで準備し、VMにSSHして `grok` を実行すると使えます。OCI Generative AIは推論リクエストをxAIへ転送します。[OracleのGrok 4.7モデル情報](https://docs.oracle.com/en-us/iaas/Content/generative-ai/x-ai-grok-4-7.htm)
 
 ## 構成
@@ -14,7 +16,7 @@ Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開�
 | --- | --- |
 | 開発VM | VM.Standard.A1.Flex / **2 OCPU / 12 GB** / Oracle Linux 8.10 aarch64 / 公開IPv4 |
 | Boot Volume | 50 GB、Balanced（10 VPU/GB） |
-| ADB | Autonomous Database Serverless、Transaction Processing。**既定は有料2 ECPU・20 GB**、LICENSE_INCLUDED、CPU/Storage自動拡張は無効。Always Free選択時は1 OCPU・20 GB。26ai（19cも選択可） |
+| ADB | Autonomous Database Serverless、Transaction Processing。**有料2 ECPU・20 GB**、LICENSE_INCLUDED、CPU/Storage自動拡張は無効。26ai（19cも選択可） |
 | VCN | 既定10.60.0.0/16、VM用Public Subnet 10.60.0.0/24、RM用Private Subnet 10.60.1.0/24 |
 | ネットワーク | Internet Gateway、Route Table、専用Security List、Resource Manager Private Endpoint |
 | Wallet取得用IAM（任意） | 開発VMに当該ADBのWallet取得だけを許可するポリシー。作成APIはホームリージョンへ送信 |
@@ -54,32 +56,15 @@ ADBは公開エンドポイントです。ADBのアクセス制御リスト（AC
 
 Security Listはstatefulです。ADB用ポートをVMの着信ルールに追加する必要はありません。VCNのデフォルトSecurity Listはこのサブネットへ関連付けません。
 
-## 料金モードと前提
+## 料金と前提
 
-**有償テナンシかどうかと、ADBをAlways Freeで作るかどうかは別の設定です。** テナンシの契約から自動判定せず、`use_always_free` で選択します。
-
-| `use_always_free` | 配置リージョン | ADB設定 |
-| --- | --- | --- |
-| **false（既定）** | 大阪など、対象サービスが提供される購読済みリージョン | 有料、2 ECPU、20 GB、LICENSE_INCLUDED、自動拡張なし |
-| true | ホームリージョンのみ | Always Free、1 OCPU、20 GB、自動拡張なし |
-
-有料構成は通常のTransaction Processingの最小サイズを使用します。ホームリージョン以外ではVMとBoot Volumeも通常課金の対象です。[ADBのECPU・ストレージ最小値](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-compute-models.html)
+ADBは有料のTransaction Processing（2 ECPU・20 GB）で作成します。OCI Generative AIの推論には、モデルと利用量に応じた料金が別途発生します。[ADBのECPU・ストレージ設定](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-compute-models.html)
 
 VM・ADB・VCNは指定リージョン、Generative AIのProjectとAPIキーはChicagoに作成します。すべてスタックで選択した既存コンパートメントを使います。IAMポリシーの管理APIはホームリージョンへ送り、ホームリージョンはリージョン購読情報から自動取得します。[OCIのIAMとホームリージョン](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingregions.htm)
 
-### Always Freeを選ぶ場合
-
-2026-09-20時点の[Oracle公式Always Free条件](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)では、A1の無料枠は月1,500 OCPU時間・9,000 GB時間です。このVMを31日間動かすと **1,488 OCPU時間・8,928 GB時間** です。他のA1 VMと使用量を合算するため、既存利用があれば別途確認してください。Boot Volumeもテナンシの無料Block Volume容量に合算されます。
-
-- `use_always_free = true` の場合は**ホームリージョン**に作成してください。それ以外のリージョンではTerraformが停止します。有料構成ではこの制限は適用しません。
-- Always Free ADBの空き枠、A1容量、50 GBのBoot Volume分の無料枠が必要です。枠不足時に有料ADBや別シェイプへ自動切り替えしません。
-- A1 ComputeにはADBの `is_free_tier` に相当する課金停止スイッチがありません。テナンシ全体で無料枠内かどうかは、このスタックだけでは保証できません。
-- Always Freeでは、アイドルVMの回収、ADBの未使用時停止・長期停止時の削除があり得ます。学習コードはGit等で別途保管してください。
-- OCI Generative AIの推論には、モデルと利用量に応じた料金が別途発生します。
-
 APEXlangには**APEX 26.1以降**が必要です。ADB上のAPEXバージョンをTerraformから任意に固定・更新することはできないため、作成後に付属のSQLで確認します。ADBのDBバージョン26aiとAPEXのバージョンは別です。[SQLclのAPEXlang前提条件](https://docs.oracle.com/en/database/oracle/sql-developer-command-line/26.1/sqcug/prerequisites-apexlang.html)
 
-DBバージョンの提供状況は料金モード・リージョンで確認してください。26aiを選べない場合は、提供されている19cを選び、そのADBのAPEXが26.1以降であることを確認してください。[ADB作成時のバージョンとリージョン条件](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-provision.html)
+DBバージョンの提供状況は配置リージョンで確認してください。26aiを選べない場合は、提供されている19cを選び、そのADBのAPEXが26.1以降であることを確認してください。[ADB作成時のバージョンとリージョン条件](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-provision.html)
 
 Oracle JDK 21はOCIの `ol8_oci_included` リポジトリから `jdk-21-headless` をdnfで導入します。Javaの参照先はRPMが管理する `/usr/java/jdk-21` です。以前のtar.gz版を導入したVMでも、再ApplyでRPM版へ切り替えます。旧 `/opt/apexlang/jdk` は削除しません。
 
@@ -87,7 +72,7 @@ SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIを
 
 ## Resource Managerでのデプロイ
 
-1. スタックの作成画面を開く前に、OCI コンソール上部で Compute・ADB の配置リージョンを選びます。大阪で有料構成を使用する場合は `ap-osaka-1` を選び、スタック変数 `use_always_free` を `false` にします。Always Free を選ぶ場合のみホームリージョンを使用します。Grok Build の推論用に、テナンシの Chicago（`us-chicago-1`）へのサブスクリプションも必要です。
+1. スタックの作成画面を開く前に、OCI コンソール上部で Compute・ADB の配置リージョンを選びます。大阪に配置する場合は `ap-osaka-1` を選びます。Grok Build の推論用に、テナンシの Chicago（`us-chicago-1`）へのサブスクリプションも必要です。
 2. README 冒頭の **Deploy to Oracle Cloud** ボタンでスタックの作成画面を開きます。ボタンは最新の GitHub リリースから `oci-apex-dev-grok-build.zip` を取得します。作成画面の「名前」は編集できます。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apex-dev-grok-build.zip` を使います。
 3. Terraform は 1.5.x を選びます。作業ディレクトリの選択が表示される場合は、ZIP のルートを選びます。
 4. 既存のコンパートメントを選び、「A1 VMの可用性ドメイン」の一覧から正式な AD 名を選択します。Oracle Linux Arm64 イメージも同じリージョンから選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
@@ -106,7 +91,6 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、展開先の
 | Compute・ADB の配置リージョン | OCI コンソール上部で選択。VM、ADB、ネットワーク、Resource Manager の Private Endpoint に共通。Grok Build の推論先は Chicago 固定 |
 | A1 VM の可用性ドメイン | スタックの作成画面で、選択したリージョンの一覧から正式な AD 名を指定。Plan／Apply の出力 `deployment_availability_domain` で確認できます。 |
 | コンパートメント | ネットワーク、VM、ADB、Generative AI Project・API キーを配置する既存コンパートメント |
-| Always Free構成を使用する | **大阪で有料利用する場合は無効（false）**。有効時はホームリージョンのみ |
 | 名前接頭辞（Prefix） | 既定 `apexlang`。ADBの自動名にも使用。IAMポリシー名にはスタックごとに異なる識別子を付加。既存スタックの更新では維持 |
 | 可用性ドメイン | A1の空き容量があるAD |
 | イメージ | **Oracle提供の標準Oracle Linux 8.10 aarch64 / UEK7**。x86_64や有償Marketplaceイメージは選ばない |
@@ -441,11 +425,11 @@ Oracle公式スキルの配置先は `~/.local/share/oracle-skills/apex/apexlang
 今回のエラーから復旧する手順：
 
 1. 同じResource ManagerスタックのTerraform構成を、1.5.1の配布ZIPで更新します。
-2. `use_always_free = true` と既存のリージョン・イメージ・DB名等の設定を維持します。
+2. 既存のリージョン・イメージ・DB名等の設定を維持します。
 3. PlanでVM・ADBの削除や置換がないことを確認します。変更した構成とファイルのハッシュにより、`terraform_data.configure` の再実行が検出されます。
 4. Applyし、`Oracle APEXlang skills: requested=..., checked_out=...`、スキル確認の成功、後続のWallet・APEX初期化の結果を確認します。
 
-この修正の確認は、ローカルのGit・Ansibleによる取得・復旧テストです。Always Free/有料テナント上の修正版Apply、Wallet取得、APEX初期化の完走は別途確認が必要です。
+この修正の確認は、ローカルのGit・Ansibleによる取得・復旧テストです。修正版のApply、Wallet取得、APEX初期化の完走は別途確認が必要です。
 
 ### 記事の開発フローへ進む
 
@@ -520,7 +504,6 @@ python3 scripts/build_zip.py
 
 - [元のQiita記事](https://qiita.com/ssfujita/items/68bb52511e97222f5b0b)
 - [Oracle APEX公式スキル](https://github.com/oracle/skills)
-- [Always Free ADBの仕様](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-always-free.html)
 - [公開サブネットからInternet Gateway経由でADBへ接続する構成](https://docs.oracle.com/en/cloud/foundation/cloud_architecture/network/autonomous.html)
 - [Internet GatewayとService Gatewayのルート制約](https://docs.oracle.com/en-us/iaas/Content/Network/Reference/known_issues_for_networking.htm)
 - [ADBのIAM Policy](https://docs.oracle.com/en-us/iaas/autonomous-database-serverless/doc/autonomous-database-iam-policies.html)

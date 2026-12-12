@@ -5,7 +5,7 @@ resource "random_id" "adb_suffix" {
 }
 
 locals {
-  # Keep the 14-character limit used by this stack, including Always Free.
+  # Keep the stack's 14-character limit so existing database names stay stable.
   # name_prefix begins with a letter; remove hyphens and retain up to 6 chars.
   generated_adb_name = upper("${substr(replace(var.name_prefix, "-", ""), 0, 6)}${random_id.adb_suffix.hex}")
   effective_adb_name = var.generate_adb_name ? local.generated_adb_name : upper(var.adb_name)

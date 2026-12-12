@@ -565,37 +565,15 @@ locals {
         self.assertNotIn("private_key", json.dumps(config))
         self.assertNotIn(self.values["adb_admin_password"], json.dumps(config))
 
-    def test_paid_mode_accepts_non_home_region_and_resolves_home_for_iam(self):
+    def test_deployment_accepts_non_home_region_and_resolves_home_for_iam(self):
         self.run_tf(
-            "plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1", "-var=use_always_free=false",
+            "plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1",
             "-var=availability_domain=example:AP-OSAKA-1-AD-1",
         )
         result = self.run_tf("console", "-var=region=ap-osaka-1", text_input="local.home_region\n")
         self.assertEqual(json.loads(result.stdout), "ap-tokyo-1")
         result = self.run_tf("console", "-var=region=ap-osaka-1", text_input="local.vm_config.region\n")
         self.assertEqual(json.loads(result.stdout), "ap-osaka-1")
-
-    def test_always_free_accepts_home_region(self):
-        self.run_tf("plan", "-input=false", "-lock=false", "-var=region=ap-tokyo-1", "-var=use_always_free=true")
-
-    def test_always_free_rejects_non_home_region_with_recovery_message(self):
-        result = self.run_tf(
-            "plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1", "-var=use_always_free=true",
-            "-var=availability_domain=example:AP-OSAKA-1-AD-1", check=False,
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Resource precondition failed", result.stderr)
-        self.assertIn("use_always_free = false", result.stderr)
-
-    def test_paid_and_free_capacity_do_not_mix_cpu_models(self):
-        for free in (False, True):
-            with self.subTest(free=free):
-                result = self.run_tf("console", f"-var=use_always_free={str(free).lower()}", text_input="jsonencode(local.adb_capacity)\n")
-                capacity = json.loads(json.loads(result.stdout))
-                self.assertEqual(capacity["data_storage_size_in_gb"], 20)
-                self.assertEqual(capacity["compute_model"], "OCPU" if free else "ECPU")
-                self.assertEqual(capacity["cpu_core_count"], 1 if free else None)
-                self.assertEqual(capacity["compute_count"], None if free else 2)
 
     def test_terraform_accepts_world_open_cidr_and_passes_it_to_adb_acl(self):
         self.run_tf("plan", "-input=false", "-lock=false", "-var=allowed_client_cidrs=0.0.0.0/0")
@@ -1014,6 +992,15 @@ apexla1a2b3c4d_high = (description=(address=(host=high.example)(port=1522)))
 
 
 class SourceTests(unittest.TestCase):
+    def test_adb_uses_paid_ecpu_capacity(self):
+        with (ROOT / "database.tf").open() as stream:
+            adb = hcl2.load(stream)["resource"][0]['"oci_database_autonomous_database"']['"lab"']
+        self.assertIs(adb["is_free_tier"], False)
+        self.assertEqual(adb["compute_model"], '"ECPU"')
+        self.assertEqual(adb["compute_count"], 2)
+        self.assertEqual(adb["data_storage_size_in_gb"], 20)
+        self.assertNotIn("cpu_core_count", adb)
+
     def test_grok_reuses_the_selected_compartment_and_authorizes_one_key(self):
         with (ROOT / "generative_ai.tf").open() as stream:
             config = hcl2.load(stream)

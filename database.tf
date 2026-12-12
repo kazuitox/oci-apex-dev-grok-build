@@ -10,12 +10,11 @@ resource "oci_database_autonomous_database" "lab" {
   db_version                          = var.adb_version
   db_workload                         = "OLTP"
   admin_password                      = var.adb_admin_password
-  is_free_tier                        = var.use_always_free
+  is_free_tier                        = false
   is_dedicated                        = false
-  compute_model                       = local.adb_capacity.compute_model
-  cpu_core_count                      = local.adb_capacity.cpu_core_count
-  compute_count                       = local.adb_capacity.compute_count
-  data_storage_size_in_gb             = local.adb_capacity.data_storage_size_in_gb
+  compute_model                       = "ECPU"
+  compute_count                       = 2
+  data_storage_size_in_gb             = 20
   license_model                       = "LICENSE_INCLUDED"
   is_auto_scaling_enabled             = false
   is_auto_scaling_for_storage_enabled = false

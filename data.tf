@@ -22,12 +22,6 @@ locals {
     for name in local.availability_domains : name
     if name == var.availability_domain || endswith(name, "-${var.availability_domain}")
   ])
-  adb_capacity = {
-    compute_model           = var.use_always_free ? "OCPU" : "ECPU"
-    cpu_core_count          = var.use_always_free ? 1 : null
-    compute_count           = var.use_always_free ? null : 2
-    data_storage_size_in_gb = 20
-  }
   allowed_cidrs = distinct([for entry in split(",", var.allowed_client_cidrs) : trimspace(entry)])
   subnet_cidr   = cidrsubnet(var.vcn_cidr, 8, 0)
   tags          = { project = "APEXlang", stack = var.name_prefix }
@@ -49,10 +43,6 @@ resource "terraform_data" "guardrails" {
     precondition {
       condition     = local.selected_availability_domain != null
       error_message = "配置リージョン ${var.region} に指定した可用性ドメイン ${var.availability_domain} がありません。このリージョンの候補: ${join(", ", local.availability_domains)}"
-    }
-    precondition {
-      condition     = !var.use_always_free || var.region == local.home_region
-      error_message = "Always Free構成はホームリージョンでデプロイしてください。有料で別リージョンを使う場合は use_always_free = false を指定してください。"
     }
     precondition {
       condition = (

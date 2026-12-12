@@ -1,16 +1,15 @@
 title: APEXlang Learning Lab with Grok Build on OCI
 description: >-
-  有料またはAlways Free ADB + Oracle Linux 8 Arm64 VM (2 OCPU / 12 GB)。
+  有料ADB (2 ECPU / 20 GB) と Oracle Linux 8 Arm64 VM (2 OCPU / 12 GB)。
   SQLcl・Grok Build CLI・OCI Generative AIのProjectとAPIキー・APEXLABを自動設定します。
   Chicago (us-chicago-1) のリージョンサブスクリプションが必要です。
-  既定は有料ADB 2 ECPU / 20 GB。Always Free選択時だけホームリージョンが必要です。
+  OCI Generative AIを利用できる有償OCIテナンシが必要です。
 schemaVersion: 1.1.0
-version: "1.5.2"
+version: "1.5.3"
 variableGroups:
   - title: 配置先
     variables:
       - compartment_ocid
-      - use_always_free
       - name_prefix
       - availability_domain
       - image_ocid
@@ -49,14 +48,6 @@ variables:
     title: リソースを配置する既存コンパートメント
     description: ネットワーク、VM、ADB、Generative AIのProjectとAPIキーをこのコンパートメントに配置します。
     required: true
-  use_always_free:
-    type: boolean
-    title: Always Free構成を使用する
-    description: >-
-      既定は無効（有料）。大阪などホームリージョン以外では無効にしてください。
-      無効時は有料ADB 2 ECPU / 20 GBを作成します。
-      有効時はホームリージョンのAlways Free ADBを作成します。
-    default: false
   name_prefix:
     type: string
     title: リソース名のPrefix（接頭辞）
@@ -211,7 +202,7 @@ outputs:
     title: Wallet自動取得の有効化
   deployment_mode:
     type: string
-    title: 料金モード
+    title: ADBの料金と容量
   next_steps:
     type: string
     title: 作成後の手順

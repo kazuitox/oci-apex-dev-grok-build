@@ -68,8 +68,8 @@ output "wallet_iam_enabled" {
 }
 
 output "deployment_mode" {
-  description = "選択した料金モード。VMとストレージの無料枠はテナンシ全体の使用量にも依存します。"
-  value       = var.use_always_free ? "Always Free (home region only)" : "Paid ADB: 2 ECPU / 20 GB (LICENSE_INCLUDED)"
+  description = "Autonomous Databaseの料金と容量の構成。"
+  value       = "Paid ADB: 2 ECPU / 20 GB (LICENSE_INCLUDED)"
 }
 
 output "provisioning_status" {

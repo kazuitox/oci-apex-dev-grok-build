@@ -83,7 +83,7 @@ OL8 Arm64上での実際のRPM導入、SQLclの実起動、OCIのPlan/Applyは�
 
 - ハイフン付き表示名と英数字のみのDB内部名を生成する。
 - 自動命名・固定名、Prefixの文字種と長さ、乱数のstate保持、独立したstateの名前の分離。
-- 有料の非ホームリージョン配置とAlways Freeのホームリージョン制限。
+- ホームリージョン以外へのCompute・ADB配置とIAM用ホームリージョンの解決。
 - ADB容量、接続元CIDR・ADMINパスワードの検証、VM公開IP /32を含むADB ACL。
 - VMのcloud-initはOSアクセス設定だけを行い、ツール導入やWallet取得を起動しない。
 - Ansibleの通常設定へ確定したADB OCID・DB名を渡し、ADMINパスワード・SSH秘密鍵を含めない。1.5.0のAPEX初期化用パスワードは別の一時ファイルで渡す。
