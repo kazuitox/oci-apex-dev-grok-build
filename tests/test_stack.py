@@ -368,6 +368,9 @@ class TerraformTests(unittest.TestCase):
         # Keep the real region guard and capacity expressions; substitute only OCI API responses.
         data_source = "locals {" + (ROOT / "data.tf").read_text().split("locals {", 1)[1]
         data_source = data_source.replace("data.oci_identity_region_subscriptions.tenancy.region_subscriptions", "local.fixture_subscriptions")
+        data_source = data_source.replace(
+            "data.oci_identity_availability_domains.deployment.availability_domains", "local.fixture_availability_domains"
+        )
         data_source = data_source.replace("data.oci_core_image.selected", "local.fixture_image")
         (cls.fixture / "guardrails.tf").write_text(data_source)
         grok_project = (ROOT / "generative_ai.tf").read_text().split(
@@ -402,13 +405,20 @@ locals {
   ], var.fixture_chicago_state == "absent" ? [] : [
     { region_name = "us-chicago-1", is_home_region = false, state = var.fixture_chicago_state }
   ])
+  fixture_availability_domains = [
+    for name in lookup({
+      ap-osaka-1   = ["example:AP-OSAKA-1-AD-1"]
+      ap-tokyo-1   = ["example:AP-TOKYO-1-AD-1"]
+      us-chicago-1 = ["example:US-CHICAGO-1-AD-3", "example:US-CHICAGO-1-AD-1", "example:US-CHICAGO-1-AD-2"]
+    }, var.region, []) : { name = name }
+  ]
   fixture_image = { operating_system = "Oracle Linux", operating_system_version = "8", display_name = "Oracle-Linux-8.10-aarch64" }
 }
 ''')
         (cls.fixture / "probe.tf").write_text('resource "terraform_data" "probe" { input = var.allowed_client_cidrs }\n')
         cls.values = {
             "tenancy_ocid": "ocid1.tenancy.example", "compartment_ocid": "ocid1.compartment.example",
-            "region": "ap-tokyo-1", "availability_domain": "example:AP-TOKYO-1-AD-1",
+            "region": "ap-tokyo-1", "availability_domain": "AD-1",
             "image_ocid": "ocid1.image.example", "ssh_public_key": "ssh-ed25519 " + "A" * 68,
             "allowed_client_cidrs": "203.0.113.10/32, 198.51.100.0/24",
             "adb_admin_password": "OnlyTestPassword72!", "create_wallet_iam": True,
@@ -430,6 +440,29 @@ locals {
 
     def test_terraform_accepts_valid_inputs(self):
         self.run_tf("plan", "-input=false", "-lock=false")
+
+    def test_vm_availability_domain_resolves_in_the_selected_region(self):
+        for region, domain, expected in (
+            ("ap-osaka-1", "AD-1", "example:AP-OSAKA-1-AD-1"),
+            ("us-chicago-1", "AD-1", "example:US-CHICAGO-1-AD-1"),
+            ("us-chicago-1", "AD-2", "example:US-CHICAGO-1-AD-2"),
+            ("ap-tokyo-1", "example:AP-TOKYO-1-AD-1", "example:AP-TOKYO-1-AD-1"),
+        ):
+            with self.subTest(region=region, domain=domain):
+                result = self.run_tf(
+                    "console", f"-var=region={region}", f"-var=availability_domain={domain}",
+                    text_input="local.selected_availability_domain\n",
+                )
+                self.assertEqual(json.loads(result.stdout), expected)
+        for domain in ("AD-2", "example:US-CHICAGO-1-AD-1"):
+            with self.subTest(invalid_osaka_domain=domain):
+                result = self.run_tf(
+                    "plan", "-input=false", "-lock=false", "-var=region=ap-osaka-1",
+                    f"-var=availability_domain={domain}", check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Resource precondition failed", result.stderr)
+                self.assertIn("example:AP-OSAKA-1-AD-1", result.stderr)
 
     def test_policy_name_prefix_is_stable_per_stack_even_with_fixed_adb_names(self):
         expression = "local.iam_policy_name_prefix\n"
@@ -1025,6 +1058,8 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(schema["variables"]["region"]["required"])
         self.assertEqual(schema["variables"]["region"]["type"], "oci:identity:region:name")
         self.assertTrue(schema["variables"]["region"].get("visible", True))
+        self.assertEqual(schema["variables"]["availability_domain"]["type"], "enum")
+        self.assertEqual(schema["variables"]["availability_domain"]["default"], "AD-1")
 
 
 if __name__ == "__main__":

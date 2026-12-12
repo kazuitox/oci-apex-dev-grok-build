@@ -11,6 +11,10 @@ output "deployment_region" {
   value = var.region
 }
 
+output "deployment_availability_domain" {
+  value = local.selected_availability_domain
+}
+
 output "adb_ocid" {
   value = oci_database_autonomous_database.lab.id
 }

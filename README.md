@@ -90,7 +90,7 @@ SQLclはArm64 JDKで実行します。Grok Buildは公式のLinux Arm64用CLIを
 1. OCI コンソールを配置先リージョンに切り替えます。大阪で有料構成を使用する場合は `ap-osaka-1`、`use_always_free = false` とします。Always Freeを選ぶ場合のみホームリージョンを使用します。どの配置先でも、テナンシのChicago（`us-chicago-1`）リージョンへのサブスクリプションが必要です。
 2. 上のボタンでスタックの作成画面を開きます。ボタンは GitHub の `main` ブランチの ZIP を取得します。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apexlang-grok-build.zip` を使います。
 3. Terraform は 1.5.x を選びます。GitHub の ZIP の作業ディレクトリは `oci-apex-dev-grok-build-main` です。スクリプトで作成した ZIP を使う場合は、ZIP のルートを選びます。
-4. 「Compute・ADB の配置リージョン」で、コンソールと同じリージョンを選びます。そのリージョンの可用性ドメインと Oracle Linux Arm64 イメージを指定し、既存のコンパートメントを選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
+4. 「Compute・ADB の配置リージョン」で配置先を選び、リージョン内の可用性ドメインを `AD-1` などの番号で指定します。Terraform は配置リージョンから正式な AD 名を取得します。同じリージョンの Oracle Linux Arm64 イメージと既存のコンパートメントを選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
 5. **Plan**で確認し、**Apply**します。ApplyログにAnsibleのTASKとPLAY RECAPが表示されます。VMのセットアップ後、TerraformがこのVM用の API キーを確認し、推論権限を作成します。
 
 ### Folderを選択する場合
@@ -104,6 +104,7 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、`schema.yaml
 | 入力 | 指定内容 |
 | --- | --- |
 | Compute・ADB の配置リージョン | VM、ADB、ネットワーク、Resource Manager の Private Endpoint に共通。Grok Build の推論先は Chicago 固定 |
+| A1 VM の可用性ドメイン | 選択したリージョン内の AD 番号。既定は `AD-1`。正式な名前は Plan／Apply の出力 `deployment_availability_domain` で確認できます。 |
 | コンパートメント | ネットワーク、VM、ADB、Generative AI Project・API キーを配置する既存コンパートメント |
 | Always Free構成を使用する | **大阪で有料利用する場合は無効（false）**。有効時はホームリージョンのみ |
 | 名前接頭辞（Prefix） | 既定 `apexlang`。ADBの自動名にも使用。IAMポリシー名にはスタックごとに異なる識別子を付加。既存スタックの更新では維持 |

@@ -21,7 +21,13 @@ variable "use_always_free" {
 
 variable "availability_domain" {
   type        = string
-  description = "A1 VMを配置する可用性ドメイン。"
+  default     = "AD-1"
+  nullable    = false
+  description = "A1 VMを配置するリージョン内のAD番号（AD-1など）またはテナンシ固有の正式なAD名。"
+  validation {
+    condition     = trimspace(var.availability_domain) != ""
+    error_message = "配置リージョン内の可用性ドメインの番号または名前を指定してください。"
+  }
 }
 
 variable "image_ocid" {

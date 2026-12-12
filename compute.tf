@@ -7,8 +7,9 @@ locals {
 }
 
 resource "oci_core_instance" "dev" {
+  depends_on          = [terraform_data.guardrails]
   compartment_id      = var.compartment_ocid
-  availability_domain = var.availability_domain
+  availability_domain = coalesce(local.selected_availability_domain, var.availability_domain)
   display_name        = "${var.name_prefix}-dev"
   shape               = "VM.Standard.A1.Flex"
   freeform_tags       = local.tags

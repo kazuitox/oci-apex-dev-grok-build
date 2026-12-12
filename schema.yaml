@@ -68,11 +68,12 @@ variables:
     required: true
     pattern: "^[a-z][a-z0-9-]{2,19}$"
   availability_domain:
-    type: oci:identity:availabilitydomain:name
+    type: enum
     title: A1 VMの可用性ドメイン
+    description: 配置リージョン内のAD番号を選びます。ADが1つのリージョンではAD-1を選んでください。
+    default: AD-1
+    enum: [AD-1, AD-2, AD-3]
     required: true
-    dependsOn:
-      compartmentId: compartment_ocid
   image_ocid:
     type: oci:core:image:id
     title: Oracle Linux 8.10 aarch64イメージ
@@ -160,6 +161,7 @@ outputGroups:
   - title: 接続先と初期確認
     outputs:
       - deployment_region
+      - deployment_availability_domain
       - ssh_command
       - vm_public_ip
       - apex_url
@@ -178,6 +180,9 @@ outputs:
   deployment_region:
     type: string
     title: Compute・ADB の配置リージョン
+  deployment_availability_domain:
+    type: string
+    title: A1 VM の可用性ドメイン
   ssh_command:
     type: copyableString
     title: SSH接続コマンド
