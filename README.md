@@ -1,8 +1,8 @@
 [![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Fkazuitox%2Foci-apex-dev-grok-build%2Freleases%2Flatest%2Fdownload%2Foci-apex-dev-grok-build.zip)
 
-# Grok Buildで開発するOCI APEXlangラボ
+# Grok Buildで開発するOCI APEXlangラボ環境の構築
 
-[元のOCI APEXlangラボ](https://github.com/kazuitox/oci-apexlang-lab/tree/387c0d1b2088be03cb854adee067e434b2521271) を基にしたGrok Build版です。
+本スタックを利用するとOCIのサービス・リソースで完結してAPEXアプリケーションをGrok Buildで作成する環境を構築することができます。
 
 Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開発VMとAPEX付きADBを作成します。
 
