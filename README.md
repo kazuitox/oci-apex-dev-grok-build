@@ -2,13 +2,13 @@
 
 # Grok Buildで開発するOCI APEXlangラボ環境の構築
 
-本スタックを利用するとOCIのサービス・リソースで完結してAPEXアプリケーションをGrok Buildで作成する環境を構築することができます。
+## 概要
 
-Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開発VMとAPEX付きADBを作成します。
+このスタックは、Grok Build で Oracle APEX アプリを開発する環境を OCI 上に構築します。開発 VM で `grok` を起動し、アプリの要件を伝えると、APEXlang のソースを生成・編集できます。SQLcl でソースを検証し、Autonomous Database（ADB）にインポートしたアプリをブラウザで確認できます。
 
-デプロイには、OCI Generative AIを利用できる**有償OCIテナンシ**が必要です。
+Resource Manager でデプロイすると、Grok Build と SQLcl を備えた Oracle Linux VM、APEX 付きの ADB、接続用のネットワークが作られます。既定では APEX の開発用ワークスペースも作成します。Grok 4.7 の推論に使うプロジェクトと API キーは Chicago リージョンの OCI Generative AI に作成します。
 
-開発VM上のGrok Buildから、ChicagoのOCI Generative AI Responses APIで `xai.grok-4.7` を呼び出す構成です。ProjectとAPIキーはResource ManagerのApplyで準備し、VMにSSHして `grok` を実行すると使えます。OCI Generative AIは推論リクエストをxAIへ転送します。[OracleのGrok 4.7モデル情報](https://docs.oracle.com/en-us/iaas/Content/generative-ai/x-ai-grok-4-7.htm)
+デプロイには、OCI Generative AI を利用できる有償 OCI テナンシが必要です。
 
 ## 構成
 
@@ -24,7 +24,7 @@ Resource Managerに配布ZIPをアップロードすると、Oracle Linuxの開�
 | VMのツール | Oracle JDK 21 x86_64、SQLcl 26.2.2.233.1901、Grok Build CLI、Node.js 22、Git、Python 3.11、OCI SDK |
 | VM構成処理 | Ansible Core 2.19.8をVM上で実行。タスク進捗とPLAY RECAPをRMのApplyログへ表示 |
 | APEX初期設定 | 既定でAnsibleがDBユーザー・Workspace・APEX画面用ユーザーを `APEXLAB` で作成。初期パスワードはRMのADB ADMINと同じ |
-| APEXスキル | Oracle公式 `oracle/skills` の `apex/apexlang` をopcの `~/.agents/skills/apexlang` に登録 |
+| APEXスキル | `/apexlang` にこの環境の開発手順を登録。Oracle公式の構文資料・補助ツールは別途配備 |
 
 ADB付属のAPEX/ORDSを使用します。別のDBサーバーやORDSサーバーは作成しません。VMはCLI用で、GUI/VNCサーバーは導入しません。
 
@@ -75,7 +75,7 @@ SQLclはx86_64のJDKで実行します。Grok Buildは公式インストーラ�
 1. スタックの作成画面を開く前に、OCI コンソール上部で Compute・ADB の配置リージョンを選びます。大阪に配置する場合は `ap-osaka-1` を選びます。Grok Build の推論用に、テナンシの Chicago（`us-chicago-1`）へのサブスクリプションも必要です。
 2. README 冒頭の **Deploy to Oracle Cloud** ボタンでスタックの作成画面を開きます。ボタンは最新の GitHub リリースから `oci-apex-dev-grok-build.zip` を取得します。作成画面の「名前」は編集できます。手動でアップロードする場合は `python3 scripts/build_zip.py` を実行し、`dist/oci-apex-dev-grok-build.zip` を使います。
 3. Terraform は 1.5.x を選びます。作業ディレクトリの選択が表示される場合は、ZIP のルートを選びます。
-4. 既存のコンパートメントと開発VMの可用性ドメインを選びます。「Computeシェイプ」で E4 または E5 を選び、シェイプに対応する標準 Oracle Linux 8.10 x86_64 イメージを選びます。実行者には、そのコンパートメントでの IAM ポリシーと Generative AI Project の管理、Generative AI API キーの一覧取得を許可してください。
+4. 既存のコンパートメントと開発VMの可用性ドメインを選びます。「Computeシェイプ」で E4 または E5 を選び、シェイプに対応する標準 Oracle Linux 8.10 x86_64 イメージを選びます。`Administrators` グループに属さない実行者は、[デプロイ担当者向けの IAM ポリシー](#administrators-グループに属さない場合の-iam-ポリシー)を事前に付与してもらいます。
 5. **Plan**で確認し、**Apply**します。ApplyログにAnsibleのTASKとPLAY RECAPが表示されます。VMのセットアップ後、TerraformがこのVM用の API キーを確認し、推論権限を作成します。
 
 既存の A1 スタックを更新する場合は、x86_64 のイメージを指定し直してください。開発VMの作業ファイルを退避し、適用前に Plan で VM とブート・ボリュームへの影響を確認してください。
@@ -103,14 +103,47 @@ Folder を使う場合は、ZIP を空のフォルダへ展開し、展開先の
 | 共通の初期パスワード | ADMINとAPEXLABで共用。12〜30文字、大文字・小文字・数字を含む。二重引用符・制御文字・`admin`・`apexlab`は不可 |
 | Wallet自動取得IAM | 通常は有効。対象コンパートメントにIAMポリシーを作成できない場合は無効にして手動配置 |
 | APEX自動初期化 | 既定は有効。APEXLABのDBユーザー・Workspace・APEXユーザーを作成し、共通パスワードを設定。手動Walletの場合は無効にする |
-| Grok Buildバージョン | 既定 `latest`。必要なら公式配布の固定バージョン |
-| Ansible再実行番号 | 既定 `1`。成功済みの同じ設定を再実行したいときに変更 |
 
 接続元CIDRの入力は必須で、IPv6と不正なCIDRを拒否します。`0.0.0.0/0` も指定でき、その場合はVMのSSH（TCP 22）とADBの公開エンドポイントを全IPv4からアクセス可能にします。検証後は接続元を絞ったCIDRへ戻し、Plan/ApplyでSecurity ListとADB ACLを更新してください。自宅等のグローバルIPが変わった場合も、同様にスタック変数を更新してください。
 
 **既存スタックで旧エラー文言が出る場合**：変数だけでなく、スタックのTerraform構成が旧版です。同じスタックを「編集」し、構成ソースの「.Zipファイル」へ `dist/oci-apex-dev-grok-build.zip` をアップロードして保存してください。ZIPは最新のソースから `python3 scripts/build_zip.py` で再生成します。変数を `0.0.0.0/0` に更新した後、Planで変更内容を確認してApplyします。スタックを新規作成するとTerraform stateが別になるため、既存環境の変更には同じスタックを使用してください。[Oracleのスタック構成更新手順](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/update-stack-tf-config.htm)
 
-イメージのOCIDは選択した値に固定します。次回Apply時に「最新イメージ」が変わったという理由だけでVMが置換されることを防ぎます。フォームで候補が表示されない場合は、コンパートメントのイメージ参照権限と、そのリージョンのA1対応OL8イメージを確認してください。
+イメージのOCIDは選択した値に固定します。次回Apply時に「最新イメージ」が変わったという理由だけでVMが置換されることを防ぎます。フォームで候補が表示されない場合は、コンパートメントのイメージ参照権限と、選択したリージョン・シェイプに対応するOL8イメージを確認してください。
+
+### Administrators グループに属さない場合の IAM ポリシー
+
+Resource Manager でスタックを作成し、Plan・Apply・Destroy を実行する担当者には、スタックとジョブの操作権限に加え、Terraform が作成・参照・削除する OCI リソースの権限が必要です。以下は、スタックと作成先リソースを同じ既存の専用コンパートメントに置く場合の例です。テナンシ管理者がデプロイ担当者を専用の IAM グループに追加し、ホームリージョンのルートコンパートメントでポリシーを作成します。`<DEPLOYER_GROUP_OCID>` と `<LAB_COMPARTMENT_OCID>` は、それぞれそのグループと作成先コンパートメントの実際の OCID に置き換えてください。 [Resource Manager の権限](https://docs.oracle.com/en-us/iaas/Content/Security/Reference/resourcemanager_security.htm)・[OCI IAM ポリシー構文](https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policysyntax.htm)
+
+```text
+Allow group id <DEPLOYER_GROUP_OCID> to inspect tenancies in tenancy
+Allow group id <DEPLOYER_GROUP_OCID> to inspect compartments in tenancy
+Allow group id <DEPLOYER_GROUP_OCID> to read app-catalog-listing in tenancy
+
+Allow group id <DEPLOYER_GROUP_OCID> to manage orm-stacks in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to manage orm-jobs in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to manage orm-private-endpoints in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to read orm-work-requests in compartment id <LAB_COMPARTMENT_OCID>
+
+Allow group id <DEPLOYER_GROUP_OCID> to manage instances in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to read instance-images in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to use volumes in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to inspect volume-attachments in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to manage virtual-network-family in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to manage autonomous-databases in compartment id <LAB_COMPARTMENT_OCID>
+
+Allow group id <DEPLOYER_GROUP_OCID> to manage policies in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to manage generative-ai-project in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to read generative-ai-work-request in compartment id <LAB_COMPARTMENT_OCID>
+Allow group id <DEPLOYER_GROUP_OCID> to inspect generative-ai-apikey in compartment id <LAB_COMPARTMENT_OCID>
+```
+
+- **テナンシでの参照**は、リージョン購読、コンパートメントと可用性ドメインの選択、Compute 起動時のイメージカタログ参照に使います。 [IAM の権限一覧](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/iampolicyreference.htm)・[Compute の権限](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/corepolicyreference.htm)
+- **スタックとインフラの管理**は、Resource Manager のジョブ実行、Private Endpoint の作成完了待ちと到達可能 IP の取得、VM・ブート・ボリューム・VCN・ADB の構成に使います。スタックを別のコンパートメントに置く場合は、`orm-stacks` と `orm-jobs` の付与先をスタックのコンパートメントにします。Private Endpoint はこの構成では VCN 側のコンパートメントに作成します。 [Resource Manager の API 権限](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/resourcemanagerpolicyreference.htm)・[ADB の IAM ポリシー](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/autonomous-database-iam-policies.html)
+- **Generative AI** では、担当者が Chicago の Project を作成・管理し、作業リクエストで完了を確認します。担当者の API キー権限は一覧取得です。キーの発行・更新・削除は開発 VM のインスタンスプリンシパルが担当し、推論時の Responses API は発行した API キーの権限で呼び出します。 [Project の権限](https://docs.oracle.com/en-us/iaas/Content/generative-ai/project-permissions.htm)・[作業リクエストの権限](https://docs.oracle.com/en-us/iaas/Content/generative-ai/work-request-permissions.htm)・[API キーの権限](https://docs.oracle.com/en-us/iaas/Content/generative-ai/api-key-permissions.htm)
+
+`manage policies` は、Terraform が開発 VM と Grok 用 API キーに権限を付与するために必要です。Wallet 自動取得を無効にしても、Grok 側の IAM ポリシーは作成します。この権限で対象コンパートメントに付く他のポリシーも編集できるため、専用コンパートメントで委任してください。組織のルールで委任できない場合は、権限を持つ担当者が Apply・Destroy を実行します。 [ポリシーのアタッチ先と管理権限](https://docs.oracle.com/en-us/iaas/Content/Identity/policieshow/Policy_Attachment.htm)
+
+**デプロイ後に開発環境だけを使う利用者**は、許可済みの接続元から `opc` に SSH する鍵と、DB・APEX にログインする `APEXLAB` の認証情報を使います。VM での `grok` 起動に利用者個人の OCI IAM 権限や Generative AI API キーの発行は不要です。Resource Manager のジョブや state は DB の初期パスワードなどの機密情報にアクセスできるため、デプロイ担当者に参照を限定し、利用者には VM の接続先と APEX URL を共有します。 [Resource Manager の state へのアクセス](https://docs.oracle.com/en-us/iaas/Content/Security/Reference/resourcemanager_security.htm)
 
 ### ADB名の自動生成と固定名
 
@@ -167,13 +200,13 @@ SQLcl 26.2.2の公式ZIPには、一般ユーザーが読めない `0640` のJAR
 
 SQLclのバージョン確認はopcで行い、さらに同じユーザーで `/nolog` による起動・`prompt`・`exit` を確認します。60秒以内に正常終了して `APEXLANG_SQLCL_READY` が出力された場合のみツールをREADYにします。この確認ではDBへログインしません。
 
-構成処理はVMとは別の `terraform_data.configure` で管理しています。失敗後は原因を解消して同じスタックを再Applyすると構成処理を再試行します。Playbook・ヘルパー・DB設定・Grok Buildバージョンの変更時も再実行します。成功済みの同じ設定で意図的に再実行する場合は `provision_revision` を `2` などへ変更します。VMの再作成は不要です。
+構成処理はVMとは別の `terraform_data.configure` で管理しています。失敗後は原因を解消して同じスタックを再Applyすると構成処理を再試行します。Playbook・ヘルパー・DB設定・Grok Buildバージョンの変更時も再実行します。成功済みの同じ設定で意図的に再実行する場合は、Terraformの入力変数 `provision_revision` を `2` などへ変更します。VMの再作成は不要です。
 
 ### SSH鍵とIAM権限
 
 VM作成時にユーザーの公開鍵と、Terraformが生成したRM用のED25519公開鍵を登録します。生成した秘密鍵はTerraformのSSH接続で使います。**生成鍵はTerraform stateに保存されます。** スタック変数・stateへのアクセス権を限定してください。
 
-実行者には、Compute・VCN・ADBの管理権限に加え、Resource ManagerのPrivate Endpoint管理とVCN利用権限が必要です。Wallet自動取得を有効にする場合は対象コンパートメントでIAMポリシーを作成する権限も必要です。[Private Endpointの必要権限](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/private-endpoints.htm)
+デプロイ担当者の OCI 権限は [IAM ポリシー例](#administrators-グループに属さない場合の-iam-ポリシー)を参照してください。
 
 Wallet取得用のIAMポリシーは、**開発VMのOCID**、**当該ADBのOCID**、**GenerateAutonomousDatabaseWallet操作**を一致条件にします。対象VMをポリシーで直接指定するため、動的グループの作成は不要です。Wallet取得はIAM反映待ちを考慮して30秒間隔で最大120回再試行し、成功しない場合はApplyを失敗させます。ZIP形式やWallet内容の検証に失敗した場合は、再試行せずApplyを失敗させます。[OCIのIAM条件変数](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/policyreference_topic-General_Variables_for_All_Requests.htm)
 
@@ -237,9 +270,9 @@ apexlang-status
 ### 初回準備からアプリ作成までの順序
 
 1. **RMでデプロイ**し、Applyの成功を確認する。既定の `initialize_apex = true` では下記のDB・APEX初期設定も完了してから成功になります。
-2. VMに `opc` でSSHし、`grok` を実行する。Apply時に設定したProjectとAPIキーで起動する。
-3. **Grok Buildでアプリを作成**する。AGENTS.mdの情報でソースを生成・検証し、DBへ反映する段階で開発用DB接続を使う。アプリ自体やSQLcl保存接続は配備時に作成しない。
-4. **ブラウザでアプリを確認**する。WorkspaceをWebで事前作成する操作は不要。
+2. VMに `opc` でSSHし、`grok --db-session` を実行します。端末でDBユーザー `APEXLAB` のパスワードを1回入力すると、起動中の Grok Build が `adb-sql` で DB に接続できます。Grok Build 自体は Apply 時に設定した Project と API キーで起動します。
+3. **`/apexlang` でアプリの要件を伝える**。Grok Build がソースを生成・検証し、必要な SQL を適用してアプリをインポートします。DB 認証を伴わない作業には通常の `grok` を使えます。
+4. Grok Build がアプリの実行URLを確認し、利用できるブラウザ操作ツールで主要機能を試します。
 
 | 用途 | ユーザー・Workspace | 初期パスワード |
 | --- | --- | --- |
@@ -289,6 +322,10 @@ SQLcl・Wallet・TCP 1522の確認後に、VM上で以下を順番に実行し�
 
 Ansible が `/home/opc/projects/apex-study` と、その中の `AGENTS.md` を opc 所有で配置します。ホーム直下の `~/apex-study` からも同じ作業ディレクトリに移動できます。配布元は [apex-study/AGENTS.md](apex-study/AGENTS.md) です。
 
+`/apexlang` には、アプリの実装から DB 反映・動作確認までを実行する、この環境専用のスキルを登録します。Oracle公式の構文資料・補助ツールは `~/.local/share/oracle-skills/apex/` にあり、`apexlang-router` が APEX 26.1・26.2 の資料を選びます。既存スタックに反映する場合は構成 ZIP を更新して Plan・Apply し、Grok Build を起動し直してください。VM で `readlink ~/.agents/skills/apexlang` を実行すると、リンク先 `/opt/apexlang/skills/apexlang` を確認できます。
+
+`grok --db-session` で入力した DB パスワードは起動中のセッションのメモリーに保持します。`adb-sql` が `APEXLAB` で接続する間だけ使い、保存接続は作成しません。ブラウザ操作ツールやアプリのログインが利用できる場合は、Grok Build がインポート後に画面操作を試します。
+
 `~/adb-connection.txt` には、今回の ADB のリージョン、DB 名、OCID、SQLcl の接続コマンド、TNS サービス名、Wallet の場所、APEX と Database Actions の URL が入ります。APEX 自動初期化を有効にした場合は Workspace と開発用ユーザーも記載します。SQLcl は `adb-connect APEXLAB` または `adb-connect ADMIN` で起動し、パスワードは端末のプロンプトで入力します。
 
 1.5.0ではAPEXLABの初期設定をAnsibleで実行します。準備完了は現在のADBに対応する `apex-ready.json` とApply結果で確認し、別環境の成功を流用しません。アプリ・SQLcl保存接続は作成しません。既存アプリは実ファイルで判断します。
@@ -316,7 +353,7 @@ DBへの反映は検証結果を見てから指示します。
 
 既に生成したアプリがあれば「対象は `/home/opc/projects/apex-study/testapp`」のように指定します。Grok Buildは実ファイルがある場合に既存アプリを使い、なければDB未接続で新規生成します。`testapp` は配備時に作成されるものではありません。
 
-Grok Buildは原則として **AGENTS.mdを置いた `apex-study` で起動** してください。Gitのプロジェクトルートがない場合は起動ディレクトリだけが指示探索の対象になり、子ディレクトリ起動では親のAGENTS.mdを読み込めない場合があります。[公式のAGENTS.md読み込み規則](https://docs.grok.com/build/features/project-rules)
+Grok Buildは **AGENTS.mdを置いた `apex-study` で起動** してください。`grok inspect` のルール一覧で `AGENTS.md` を確認できます。作業ディレクトリが未信頼で表示されない場合は、配備された場所と指示の内容を確認してから、そのディレクトリで `grok --trust` を起動してください。Gitのプロジェクトルートがない場合、子ディレクトリからの起動では親の `AGENTS.md` を読み込めないことがあります。 [Grok Buildのルール読み込み](https://docs.grok.com/build/features/project-rules)・[プロジェクトの信頼設定](https://docs.grok.com/build/features/hooks)
 
 再Apply時は既存のAGENTS.mdと作成済みアプリを保持します。AGENTS.mdをVM上で編集しても上書きしません。そのため、配布元のAGENTS.mdを更新しても既存ファイルには自動反映されません。Terraform転送と配布ZIPに含めるのは `apex-study/AGENTS.md` だけで、この配下にローカルで作成したアプリや資格情報は含めません。
 
@@ -405,6 +442,10 @@ commit;
 
 ### Grok Buildの自動設定と動作確認
 
+Grok Build は Chicago の OCI Generative AI Responses API で `xai.grok-4.7` を呼び出します。OCI Generative AI は推論リクエストを xAI へ転送します。 [Oracle の Grok 4.7 モデル情報](https://docs.oracle.com/en-us/iaas/Content/generative-ai/x-ai-grok-4-7.htm)
+
+ツール実行の承認モードは、`~/.grok/config.toml` の `[ui]` に `permission_mode = "always-approve"` を初期値として設定します。`permission_mode` を設定済みの場合は、その値を使います。 [Grok Build の承認モード](https://docs.grok.com/build/features/permissions)
+
 1. ApplyでTerraformが選択した既存コンパートメントにProjectを作成します。Ansibleから起動するVM上のヘルパーがインスタンスプリンシパルでAPIキーを発行し、Grok BuildにProject OCIDを設定します。Terraformはキーのメタデータからこのスタックのキーを特定し、そのキーのOCIDにResponses APIの権限を付けます。[OracleのAPIキー権限設定](https://docs.oracle.com/en-us/iaas/Content/generative-ai/add-api-permission.htm)
 2. VMに `opc` でSSHして `grok` を実行します。標準の `~/.grok/config.toml` に `grok-4.7` を1件登録します。推論レベルの初期値は `high` で、起動後に Grok Build 内で変更できます。構成を更新したVMでは、以前に自動登録した推論レベル別のモデル項目が削除されます。[Grok Buildのモデル設定](https://docs.grok.com/build/settings/reference)
 3. Applyで取得したAPIキーの実値はVMの `opc` 専用ファイル（権限 `0600`）に保持します。`grok` の起動時に読み込み、起動する CLI の環境にだけ `OCI_GENAI_API_KEY` を設定します。有効期限後の起動時は、同じAPIキーのシークレットを再生成します。Terraform state、RMの出力・ログ、Grok Buildの `config.toml` には実値を含めません。
@@ -414,9 +455,9 @@ commit;
 
 旧構成でTerraformが管理している `oci_identity_compartment.grok` は、この構成へ更新するとPlanで削除対象になります。子コンパートメントを残す場合は、最後に実行したApplyまたはImportジョブの詳細から最新stateを取得します。失敗したApplyで作成されたリソースもstateに含まれていることを確認してください。stateを安全なローカルディレクトリにバックアップし、コピーに対して `terraform state rm -state=terraform.tfstate oci_identity_compartment.grok` を実行します。変更後のstateを同じスタックへImportしてから構成ZIPを更新し、Planで子コンパートメントの削除が計画されていないことと、Projectの配置先を確認します。[Resource Managerのジョブstate取得](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/get-job-tf-state.htm)・[stateのImport](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/create-job-import.htm)
 
-Oracle公式スキルの配置先は `~/.local/share/oracle-skills/apex/apexlang` です。全体をcloneしているため、スキルに必要な補助ファイルも利用できます。ツールのバージョンはApplyログと `/var/lib/apexlang/tool-versions.txt` に記録します。スキルの取得コミットはApplyログと `/var/lib/apexlang/oracle-skills-commit.txt` に記録します。
+Oracle公式スキルは 2026年12月14日に確認した `main` のコミットに固定しています。`~/.local/share/oracle-skills/apex/` に、バージョン選択、26.1・26.2 用の構文資料とサンプル、共通のコンパイル・デプロイスキルを配備します。取得コミットはApplyログと `/var/lib/apexlang/oracle-skills-commit.txt` に記録します。 [Oracle公式の固定コミット](https://github.com/oracle/skills/tree/ee12fa7d60f6cfd4ec67dc60656a85bde451096a/apex)
 
-### 1.5.1: Oracleスキルの取得対象と失敗後の復旧
+### 旧版 1.5.1 のスキル取得エラーと復旧
 
 2026-09-22にOracle公式 `oracle/skills` をGitHub APIとGitで確認したところ、既定ブランチは `add-mle-javascript-skill-to-index`（`4e91e91590124502af8255d05594319445e9f39a`）で、このブランチには `apex/apexlang/SKILL.md` がありませんでした。`main` の [b94ccf4dec34b27859c2378fa71ba2bad884f2fe](https://github.com/oracle/skills/commit/b94ccf4dec34b27859c2378fa71ba2bad884f2fe) には存在します。既定ブランチの変更日時と、ユーザーの失敗したVMが取得したコミットは未確認です。
 
@@ -445,7 +486,7 @@ sql -L /nolog
 SQLcl内でスターターを作成します。
 
 ```sql
-apex generate -alias studyapp
+apex generate -alias studyapp -dir ./studyapp
 apex validate -input ./studyapp
 exit
 ```

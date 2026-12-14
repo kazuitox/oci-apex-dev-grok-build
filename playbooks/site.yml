@@ -62,7 +62,7 @@
         owner: root
         group: root
         mode: "0755"
-      loop: [apex-grok, fetch-wallet.py, adb-connect, apexlang-status, verify-adb-network.py, bootstrap-apex.py]
+      loop: [apex-grok, fetch-wallet.py, adb-connect, adb-sql, apexlang-status, verify-adb-network.py, bootstrap-apex.py]
 
     - name: Install SDK requirements and APEX verification SQL
       ansible.builtin.copy:

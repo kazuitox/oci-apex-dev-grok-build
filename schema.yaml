@@ -5,7 +5,7 @@ description: >-
   Chicago (us-chicago-1) のリージョンサブスクリプションが必要です。
   OCI Generative AIを利用できる有償OCIテナンシが必要です。
 schemaVersion: 1.1.0
-version: "1.5.4"
+version: "1.5.5"
 variableGroups:
   - title: 配置先
     variables:
@@ -27,15 +27,13 @@ variableGroups:
       - adb_admin_password
       - create_wallet_iam
       - initialize_apex
-  - title: 開発ツール
-    variables:
-      - grok_version
-      - provision_revision
   - title: Resource Managerの自動設定
     visible: false
     variables:
       - tenancy_ocid
       - region
+      - grok_version
+      - provision_revision
 variables:
   tenancy_ocid:
     type: string
@@ -140,10 +138,7 @@ variables:
     default: true
   grok_version:
     type: string
-    title: Grok Build CLIのバージョン
-    description: latestまたは公式インストーラーで提供される固定バージョンを指定。
-    default: latest
-    required: true
+    visible: false
   initialize_apex:
     type: boolean
     title: APEXLABのスキーマ・Workspace・APEXユーザーを自動作成
@@ -151,10 +146,7 @@ variables:
     default: true
   provision_revision:
     type: string
-    title: Ansible再実行番号
-    description: 通常は1。同じ構成で再実行したいときだけ変更。失敗後は再Applyだけで再試行します。
-    default: "1"
-    required: true
+    visible: false
 outputGroups:
   - title: 接続先と初期確認
     outputs:

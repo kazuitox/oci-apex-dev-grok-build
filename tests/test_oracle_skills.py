@@ -11,6 +11,8 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SKILLS = ("apexlang-router", "apexlang-compile", "apexlang-deploy", "apexlang-26-1-inventory",
+          "apexlang-26-1-example-applications", "apexlang-26-2-inventory", "apexlang-26-2-example-applications")
 
 
 def skill_tasks():
@@ -32,10 +34,13 @@ def run_skill_play(work, repo, revision, tasks=None):
     home = work / "home"
     for directory in (home / ".local/share", home / ".agents/skills", work / "state"):
         directory.mkdir(parents=True, exist_ok=True)
+    playbook_files = work / "files"
+    if not playbook_files.exists():
+        playbook_files.symlink_to(ROOT / "playbooks/files", target_is_directory=True)
     playfile = work / "skills.yml"
     playfile.write_text(yaml.safe_dump([{
         "hosts": "all", "gather_facts": False,
-        "vars": {"dev_home": str(home), "state_dir": str(work / "state"),
+        "vars": {"dev_home": str(home), "state_dir": str(work / "state"), "app_dir": str(work / "app"),
                  "oracle_skills_url": repo, "oracle_skills_revision": revision},
         "tasks": skill_tasks() if tasks is None else tasks,
     }]))
@@ -68,10 +73,18 @@ class OracleSkillsTests(unittest.TestCase):
         self.git("-C", self.remote, "commit", "-m", "legacy default")
         self.legacy_revision = self.git("-C", self.remote, "rev-parse", "HEAD")
         self.git("-C", self.remote, "checkout", "-b", "main")
-        skill = self.remote / "apex/apexlang/SKILL.md"
-        skill.parent.mkdir(parents=True)
-        skill.write_text("---\nname: apexlang\n---\nPinned skill fixture\n")
-        helper = skill.parent / "tools/helper.txt"
+        old_skill = self.remote / "apex/apexlang/SKILL.md"
+        old_skill.parent.mkdir(parents=True)
+        old_skill.write_text("Previous single-skill layout\n")
+        self.git("-C", self.remote, "add", ".")
+        self.git("-C", self.remote, "commit", "-m", "previous single-skill layout")
+        self.old_revision = self.git("-C", self.remote, "rev-parse", "HEAD")
+        self.git("-C", self.remote, "rm", "apex/apexlang/SKILL.md")
+        for name in SKILLS:
+            skill = self.remote / f"apex/{name}/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text(f"---\nname: {name}\n---\nPinned skill fixture\n")
+        helper = self.remote / "apex/apexlang-deploy/scripts/deploy-apex-app.sh"
         helper.parent.mkdir()
         helper.write_text("Supporting files stay with the skill\n")
         self.git("-C", self.remote, "add", ".")
@@ -91,8 +104,13 @@ class OracleSkillsTests(unittest.TestCase):
         self.assertEqual(self.git("-C", self.checkout, "rev-parse", "HEAD"), self.revision)
         self.assertEqual(self.record.read_text().strip(), self.revision)
         self.assertTrue(self.link.is_symlink())
-        self.assertIn("Pinned skill fixture", (self.link / "SKILL.md").read_text())
-        self.assertTrue((self.link / "tools/helper.txt").is_file())
+        self.assertEqual(self.link.resolve(), (self.work / "app/skills/apexlang").resolve())
+        self.assertEqual((self.link / "SKILL.md").read_bytes(),
+                         (ROOT / "playbooks/files/apexlang/SKILL.md").read_bytes())
+        upstream = self.checkout / "apex"
+        for name in SKILLS:
+            self.assertIn("Pinned skill fixture", (upstream / name / "SKILL.md").read_text())
+        self.assertTrue((upstream / "apexlang-deploy/scripts/deploy-apex-app.sh").is_file())
         self.assertIn("checked_out=" + self.revision, result.stdout)
 
     def test_fresh_install_uses_pin_despite_default_branch_and_main_changes(self):
@@ -100,6 +118,15 @@ class OracleSkillsTests(unittest.TestCase):
         result = run_skill_play(self.work, self.url, self.revision)
         self.assert_ready(result)
         self.assertIn("changed=0", result.stdout)
+
+    def test_existing_oracle_skill_link_switches_to_lab_workflow(self):
+        self.checkout.parent.mkdir(parents=True)
+        self.git("clone", "--depth", "1", "--branch", "main", self.url, self.checkout)
+        self.git("-C", self.checkout, "fetch", "--depth", "1", "origin", self.old_revision)
+        self.git("-C", self.checkout, "checkout", self.old_revision)
+        self.link.parent.mkdir(parents=True)
+        self.link.symlink_to(self.checkout / "apex/apexlang", target_is_directory=True)
+        self.assert_ready(run_skill_play(self.work, self.url, self.revision))
 
     def test_recovers_existing_shallow_clone_of_wrong_default_branch(self):
         self.checkout.parent.mkdir(parents=True)
@@ -112,8 +139,6 @@ class OracleSkillsTests(unittest.TestCase):
         old_git.pop("version")
         old_git.pop("refspec")
         old_git["update"] = False
-        assertion = next(task for task in old if task["name"] == "Require the APEXlang skill")
-        assertion["ansible.builtin.assert"]["that"] = "skill_file.stat.isreg | default(false)"
         failed = run_skill_play(self.work, self.url, self.revision, old)
         self.assertEqual(failed.returncode, 2, failed.stdout + failed.stderr)
         self.assertIn("Require the APEXlang skill", failed.stdout)
@@ -139,7 +164,7 @@ class OracleSkillsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("APEXlang skill verification failed", result.stdout)
         self.assertIn(self.legacy_revision, result.stdout)
-        self.assertIn("apex/apexlang/SKILL.md", result.stdout)
+        self.assertIn("apex/apexlang-router/SKILL.md", result.stdout)
         self.assertFalse(self.link.exists())
         self.assertFalse(self.record.exists())
 

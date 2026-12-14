@@ -168,20 +168,31 @@
   ansible.builtin.debug:
     msg: "Oracle APEXlang skills: requested={{ oracle_skills_revision }}, checked_out={{ oracle_skills_checkout.after }}"
 
-- name: Verify the APEXlang skill entry point
+- name: Verify the Oracle APEXlang skill files
   ansible.builtin.stat:
-    path: "{{ dev_home }}/.local/share/oracle-skills/apex/apexlang/SKILL.md"
-  register: skill_file
+    path: "{{ dev_home }}/.local/share/oracle-skills/apex/{{ item }}"
+  loop:
+    - apexlang-router/SKILL.md
+    - apexlang-compile/SKILL.md
+    - apexlang-deploy/SKILL.md
+    - apexlang-26-1-inventory/SKILL.md
+    - apexlang-26-1-example-applications/SKILL.md
+    - apexlang-26-2-inventory/SKILL.md
+    - apexlang-26-2-example-applications/SKILL.md
+  register: oracle_apexlang_skill_files
 
 - name: Require the APEXlang skill
   ansible.builtin.assert:
     that:
       - oracle_skills_checkout.after == oracle_skills_revision
-      - skill_file.stat.isreg | default(false)
+      - item.stat.isreg | default(false)
     fail_msg: >-
       APEXlang skill verification failed: requested={{ oracle_skills_revision }},
       checked_out={{ oracle_skills_checkout.after }},
-      expected={{ dev_home }}/.local/share/oracle-skills/apex/apexlang/SKILL.md.
+      expected={{ dev_home }}/.local/share/oracle-skills/apex/{{ item.item }}.
+  loop: "{{ oracle_apexlang_skill_files.results }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Record Oracle APEXlang skill revision
   ansible.builtin.copy:
@@ -189,11 +200,24 @@
     dest: "{{ state_dir }}/oracle-skills-commit.txt"
     mode: "0644"
 
-- name: Register the Oracle APEXlang skill
+- name: Prepare the lab skill directory
   ansible.builtin.file:
-    src: "{{ dev_home }}/.local/share/oracle-skills/apex/apexlang"
+    path: "{{ app_dir }}/skills/apexlang"
+    state: directory
+    mode: "0755"
+
+- name: Install the APEXlang lab workflow
+  ansible.builtin.copy:
+    src: files/apexlang/SKILL.md
+    dest: "{{ app_dir }}/skills/apexlang/SKILL.md"
+    mode: "0644"
+
+- name: Register the lab workflow as the APEXlang skill
+  ansible.builtin.file:
+    src: "{{ app_dir }}/skills/apexlang"
     dest: "{{ dev_home }}/.agents/skills/apexlang"
     state: link
+    follow: false
     owner: opc
     group: opc
 
@@ -256,6 +280,7 @@
   loop:
     - {source: apex-grok, name: apex-grok}
     - {source: adb-connect, name: adb-connect}
+    - {source: adb-sql, name: adb-sql}
     - {source: apexlang-status, name: apexlang-status}
     - {source: fetch-wallet.py, name: apexlang-fetch-wallet}
 

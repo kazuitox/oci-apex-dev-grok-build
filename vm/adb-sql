@@ -1,0 +1,76 @@
+#!/opt/apexlang/venv/bin/python
+"""Run SQLcl against the lab's APEXLAB schema using the current Grok session."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+
+CONFIG = Path("/etc/apexlang/config.json")
+SQLCL = "/usr/local/bin/sql"
+WALLET = Path("/home/opc/.adb/wallet.zip")
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    session = os.environ.get("APEXLANG_SQLCL_SESSION", "")
+    if not re.fullmatch(r"/proc/[1-9][0-9]*/fd/[0-9]+", session):
+        sys.exit("No database session. Start Grok with grok --db-session.")
+    try:
+        if not os.readlink(session).startswith("/memfd:apexlang-sqlcl"):
+            sys.exit("Invalid APEXLAB database session.")
+        password = Path(session).read_text()
+        db_name = json.loads(CONFIG.read_text())["adb_name"]
+    except (OSError, KeyError, ValueError):
+        sys.exit("The APEXLAB database session or configuration is unavailable.")
+    if not password or any(ord(char) < 32 or ord(char) == 127 or char == '"' for char in password):
+        sys.exit("Invalid APEXLAB database session.")
+    if not re.fullmatch(r"[a-z][a-z0-9]{0,13}", db_name) or not WALLET.is_file():
+        sys.exit("The ADB name or wallet is unavailable. Check apexlang-status.")
+
+    script = f"""set echo off
+set verify off
+set define off
+set sqlblanklines on
+set serveroutput on
+whenever oserror exit failure rollback
+whenever sqlerror exit failure rollback
+set cloudconfig {WALLET}
+connect APEXLAB/"{password}"@{db_name}_low
+begin
+  if user <> 'APEXLAB' then
+    raise_application_error(-20001, 'Expected APEXLAB database session');
+  end if;
+  dbms_output.put_line('APEXLANG_CONNECTED');
+end;
+/
+{sys.stdin.read()}
+exit success
+"""
+    with tempfile.TemporaryDirectory(prefix="apexlang-sqlcl-", dir="/dev/shm") as runtime:
+        # Keep SQLcl preferences and any recorded commands out of the opc profile.
+        env = dict(os.environ, JAVA_TOOL_OPTIONS=f"-Duser.home={runtime}", SQLPATH=runtime)
+        env.pop("APEXLANG_SQLCL_SESSION", None)
+        env.pop("OCI_GENAI_API_KEY", None)
+        with subprocess.Popen([SQLCL, "-s", "-L", "/nolog"], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                              env=env, start_new_session=True) as process:
+            try:
+                output, errors = process.communicate(script, timeout=600)
+            except (KeyboardInterrupt, subprocess.TimeoutExpired):
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate()
+                sys.exit("SQLcl did not finish. Check the database before retrying.")
+    sys.stdout.write(output.replace(password, "[redacted]"))
+    sys.stderr.write(errors.replace(password, "[redacted]"))
+    if process.returncode:
+        return process.returncode
+    return int("APEXLANG_CONNECTED" not in {line.strip() for line in output.splitlines()})
+
+
+if __name__ == "__main__":
+    sys.exit(main())

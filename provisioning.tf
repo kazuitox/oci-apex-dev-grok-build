@@ -20,11 +20,11 @@ locals {
     sqlcl_url            = "https://download.oracle.com/otn_software/java/sqldeveloper/sqlcl-26.2.2.233.1901.zip"
     oracle_skills_url    = "https://github.com/oracle/skills.git"
     # Verified main commit. Never depend on the upstream default branch or a moving HEAD.
-    oracle_skills_revision = "b94ccf4dec34b27859c2378fa71ba2bad884f2fe"
+    oracle_skills_revision = "ee12fa7d60f6cfd4ec67dc60656a85bde451096a"
   }
   provision_files = concat(
-    ["playbooks/site.yml", "playbooks/tools.yml", "playbooks/apex.yml", "playbooks/apex-step.yml", "playbooks/callback_plugins/apexlang_retry.py"],
-    ["vm/apex-grok", "vm/fetch-wallet.py", "vm/adb-connect", "vm/apexlang-status", "vm/requirements.txt",
+    ["playbooks/site.yml", "playbooks/tools.yml", "playbooks/apex.yml", "playbooks/apex-step.yml", "playbooks/callback_plugins/apexlang_retry.py", "playbooks/files/apexlang/SKILL.md"],
+    ["vm/apex-grok", "vm/fetch-wallet.py", "vm/adb-connect", "vm/adb-sql", "vm/apexlang-status", "vm/requirements.txt",
     "vm/verify-adb-network.py", "vm/bootstrap-apex.py", "scripts/run-ansible.sh", "sql/verify-apex.sql", "apex-study/AGENTS.md"],
     [for name in fileset(path.module, "sql/bootstrap-*.sql") : name]
   )

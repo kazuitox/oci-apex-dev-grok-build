@@ -8,8 +8,10 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
+import warnings
 
 import oci
 import tomlkit
@@ -58,6 +60,7 @@ supports_backend_search = false
 '''
     profile = tomlkit.parse(content)
     config = tomlkit.parse(path.read_text()) if path.exists() else tomlkit.document()
+    config.setdefault("ui", tomlkit.table()).setdefault("permission_mode", "always-approve")
     models = config.setdefault("models", tomlkit.table())
     models.update(profile["models"])
     entries = config.setdefault("model", tomlkit.table())
@@ -170,10 +173,40 @@ def managed_key(directory, settings, prepare):
     return item.key, True
 
 
+def launch_with_database_session(command, env):
+    if not sys.stdin.isatty():
+        sys.exit("Start grok --db-session from an interactive terminal as opc.")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            password = getpass.getpass("Current APEXLAB database password: ")
+        except getpass.GetPassWarning:
+            sys.exit("Could not read the APEXLAB password without echo.")
+    if not password or any(ord(char) < 32 or ord(char) == 127 or char == '"' for char in password):
+        sys.exit("Unsupported APEXLAB password for a SQLcl session.")
+
+    # The anonymous Linux file disappears when the launcher exits. Only its path
+    # is passed to Grok and its shell tools.
+    with os.fdopen(os.memfd_create("apexlang-sqlcl"), "wb") as secret:
+        os.fchmod(secret.fileno(), 0o600)
+        secret.write(password.encode())
+        secret.flush()
+        del password
+        session = f"/proc/{os.getpid()}/fd/{secret.fileno()}"
+        env = dict(env, APEXLANG_SQLCL_SESSION=session)
+        with tempfile.TemporaryDirectory(prefix="apex-grok-") as runtime:
+            # A dedicated leader inherits this session's environment on every launch.
+            result = subprocess.run([command[0], "--leader-socket", f"{runtime}/grok.sock", *command[1:]], env=env)
+    return result.returncode
+
+
 def main():
     native_command = Path(sys.argv[0]).name == "grok"
     cli = Path.home() / ".local/bin/grok"
     cli_args = sys.argv[1:] if native_command else []
+    use_database_session = cli_args[:1] == ["--db-session"]
+    if use_database_session:
+        cli_args = cli_args[1:]
     if cli_args in (["--version"], ["-V"], ["--help"], ["-h"]):
         os.execve(cli, [str(cli), *cli_args], os.environ)
         return
@@ -225,6 +258,8 @@ def main():
     env = dict(os.environ, GROK_HOME=str(directory), OCI_GENAI_API_KEY=key)
     if not native_command or (not cli_args and Path.cwd() == Path.home()):
         os.chdir(Path.home() / "projects/apex-study")
+    if use_database_session:
+        sys.exit(launch_with_database_session([str(cli), *cli_args], env))
     os.execve(cli, [str(cli), *cli_args], env)
 
 

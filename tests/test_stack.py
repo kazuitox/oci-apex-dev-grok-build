@@ -1,4 +1,5 @@
 """Local checks without OCI calls. State persistence also uses the cached Random provider."""
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from importlib.machinery import SourceFileLoader
 import importlib.util
@@ -281,6 +282,7 @@ class ManagedGrokTests(unittest.TestCase):
         self.assertIn("/openai/v1", profile)
         settings = tomllib.loads(profile)
         self.assertEqual(settings["cli"]["channel"], "unified")
+        self.assertEqual(settings["ui"]["permission_mode"], "always-approve")
         self.assertEqual(settings["models"]["default"], "grok-4.7")
         self.assertEqual(settings["models"]["allowed_models"], ["grok-4.7"])
         self.assertEqual(settings["models"]["default_reasoning_effort"], "high")
@@ -325,7 +327,10 @@ class ManagedGrokTests(unittest.TestCase):
     def test_profile_removes_previous_managed_aliases_and_keeps_chosen_effort(self):
         self.directory.mkdir(parents=True)
         path = self.directory / "config.toml"
-        path.write_text('''[models]
+        path.write_text('''[ui]
+permission_mode = "ask"
+
+[models]
 default = "oci-grok"
 default_reasoning_effort = "medium"
 allowed_models = ["oci-grok", "oci-grok-low", "oci-grok-medium", "oci-grok-xhigh"]
@@ -349,10 +354,30 @@ model = "personal-model"
         args = (path, self.settings["region"], self.settings["project_id"], self.settings["model"], "openai/v1")
         self.assertTrue(self.launcher.write_profile(*args))
         settings = tomllib.loads(path.read_text())
+        self.assertEqual(settings["ui"]["permission_mode"], "ask")
         self.assertEqual(settings["models"]["allowed_models"], ["grok-4.7"])
         self.assertEqual(settings["models"]["default_reasoning_effort"], "medium")
         self.assertEqual(set(settings["model"]), {"grok-4.7", "personal"})
         self.assertFalse(self.launcher.write_profile(*args))
+
+    def test_database_session_passes_a_descriptor_path_without_password(self):
+        secret = "test-only-db-password"
+        with (
+            tempfile.TemporaryFile() as handle,
+            mock.patch.object(sys.stdin, "isatty", return_value=True),
+            mock.patch.object(self.launcher.getpass, "getpass", return_value=secret),
+            mock.patch.object(os, "memfd_create", return_value=os.dup(handle.fileno()), create=True),
+            mock.patch.object(self.launcher.subprocess, "run") as run,
+        ):
+            run.return_value.returncode = 0
+            self.assertEqual(self.launcher.launch_with_database_session(["grok", "-m", "grok-4.7"], {}), 0)
+            args, kwargs = run.call_args
+            self.assertEqual(args[0][:2], ["grok", "--leader-socket"])
+            self.assertEqual(args[0][3:], ["-m", "grok-4.7"])
+            self.assertRegex(kwargs["env"]["APEXLANG_SQLCL_SESSION"], r"^/proc/\d+/fd/\d+$")
+            self.assertNotIn(secret, repr(run.call_args))
+            handle.seek(0)
+            self.assertEqual(handle.read(), secret.encode())
 
     def test_expired_secret_is_renewed_on_the_same_oci_key(self):
         self.directory.mkdir(parents=True)
@@ -1010,6 +1035,49 @@ apexla1a2b3c4d_high = (description=(address=(host=high.example)(port=1522)))
         self.assertNotIn("adb_admin_password", (ROOT / "playbooks/site.yml").read_text())
 
 
+class DatabaseSessionTests(unittest.TestCase):
+    def test_adb_sql_uses_apexlab_and_redacts_sqlcl_output(self):
+        loader = SourceFileLoader("adb_sql", str(ROOT / "vm/adb-sql"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        helper = importlib.util.module_from_spec(spec)
+        loader.exec_module(helper)
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        config = folder / "config.json"
+        config.write_text('{"adb_name": "apexlab"}')
+        wallet_file = folder / "wallet.zip"
+        wallet_file.touch()
+        secret = "test-only-db-password"
+        session = "/proc/123/fd/4"
+        original_read = Path.read_text
+
+        def read_text(path):
+            return secret if str(path) == session else original_read(path)
+
+        with (
+            mock.patch.object(helper, "CONFIG", config),
+            mock.patch.object(helper, "WALLET", wallet_file),
+            mock.patch.dict(os.environ, {"APEXLANG_SQLCL_SESSION": session}),
+            mock.patch.object(os, "readlink", return_value="/memfd:apexlang-sqlcl (deleted)"),
+            mock.patch.object(Path, "read_text", read_text),
+            mock.patch.object(helper.tempfile, "TemporaryDirectory", return_value=nullcontext(folder)),
+            mock.patch.object(sys, "argv", ["adb-sql"]),
+            mock.patch.object(sys, "stdin", io.StringIO("select user from dual;")),
+            mock.patch.object(sys, "stdout", io.StringIO()) as out,
+            mock.patch.object(sys, "stderr", io.StringIO()) as err,
+            mock.patch.object(subprocess, "Popen") as popen,
+        ):
+            process = popen.return_value.__enter__.return_value
+            process.returncode = 0
+            process.communicate.return_value = (f"{secret}\nAPEXLANG_CONNECTED\nAPEXLAB\n", secret)
+            self.assertEqual(helper.main(), 0)
+            self.assertEqual(popen.call_args.args[0], ["/usr/local/bin/sql", "-s", "-L", "/nolog"])
+            self.assertNotIn(secret, repr(popen.call_args))
+            self.assertNotIn("APEXLANG_SQLCL_SESSION", popen.call_args.kwargs["env"])
+            self.assertIn(f'connect APEXLAB/"{secret}"@apexlab_low', process.communicate.call_args.args[0])
+            self.assertIn("select user from dual;", process.communicate.call_args.args[0])
+            self.assertNotIn(secret, out.getvalue() + err.getvalue())
+
+
 class SourceTests(unittest.TestCase):
     def test_adb_uses_paid_ecpu_capacity(self):
         with (ROOT / "database.tf").open() as stream:
@@ -1106,6 +1174,9 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(schema["variables"]["region"]["required"])
         self.assertEqual(schema["variables"]["region"]["type"], "oci:identity:region:name")
         self.assertFalse(schema["variables"]["region"]["visible"])
+        for name in ("grok_version", "provision_revision"):
+            self.assertFalse(schema["variables"][name]["visible"])
+            self.assertFalse(next(group for group in schema["variableGroups"] if name in group["variables"])["visible"])
         domain = schema["variables"]["availability_domain"]
         self.assertEqual(domain["type"], "oci:identity:availabilitydomain:name")
         self.assertEqual(domain["dependsOn"]["compartmentId"], "${compartment_ocid}")
