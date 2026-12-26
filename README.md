@@ -270,8 +270,8 @@ apexlang-status
 ### 初回準備からアプリ作成までの順序
 
 1. **RMでデプロイ**し、Applyの成功を確認する。既定の `initialize_apex = true` では下記のDB・APEX初期設定も完了してから成功になります。
-2. VMに `opc` でSSHし、`grok --db-session` を実行します。端末でDBユーザー `APEXLAB` のパスワードを1回入力すると、起動中の Grok Build が `adb-sql` で DB に接続できます。Grok Build 自体は Apply 時に設定した Project と API キーで起動します。
-3. **`/apexlang` でアプリの要件を伝える**。Grok Build がソースを生成・検証し、必要な SQL を適用してアプリをインポートします。DB 認証を伴わない作業には通常の `grok` を使えます。
+2. VM に `opc` で SSH し、[開発ディレクトリで `grok --db-session` を起動](#grok-buildへ渡す作業ディレクトリとagentsmd)します。端末のプロンプトで DB ユーザー `APEXLAB` のパスワードを1回入力すると、そのセッション中は Grok Build が `adb-sql` で DB を操作できます。
+3. **`/apexlang` でアプリの要件を伝える**。Grok Build がソースを生成・検証し、必要な SQL を適用してアプリをインポートします。DB へ接続せずに作業する場合は `grok --no-db-session` を使えます。
 4. Grok Build がアプリの実行URLを確認し、利用できるブラウザ操作ツールで主要機能を試します。
 
 | 用途 | ユーザー・Workspace | 初期パスワード |
@@ -324,7 +324,7 @@ Ansible が `/home/opc/projects/apex-study` と、その中の `AGENTS.md` を o
 
 `/apexlang` には、アプリの実装から DB 反映・動作確認までを実行する、この環境専用のスキルを登録します。Oracle公式の構文資料・補助ツールは `~/.local/share/oracle-skills/apex/` にあり、`apexlang-router` が APEX 26.1・26.2 の資料を選びます。既存スタックに反映する場合は構成 ZIP を更新して Plan・Apply し、Grok Build を起動し直してください。VM で `readlink ~/.agents/skills/apexlang` を実行すると、リンク先 `/opt/apexlang/skills/apexlang` を確認できます。
 
-`grok --db-session` で入力した DB パスワードは起動中のセッションのメモリーに保持します。`adb-sql` が `APEXLAB` で接続する間だけ使い、保存接続は作成しません。ブラウザ操作ツールやアプリのログインが利用できる場合は、Grok Build がインポート後に画面操作を試します。
+起動時に入力した DB パスワードはセッションのメモリーに保持します。`adb-sql` が `APEXLAB` で接続する間だけ使い、保存接続は作成しません。ブラウザ操作ツールやアプリのログインが利用できる場合は、Grok Build がインポート後に画面操作を試します。
 
 `~/adb-connection.txt` には、今回の ADB のリージョン、DB 名、OCID、SQLcl の接続コマンド、TNS サービス名、Wallet の場所、APEX と Database Actions の URL が入ります。APEX 自動初期化を有効にした場合は Workspace と開発用ユーザーも記載します。SQLcl は `adb-connect APEXLAB` または `adb-connect ADMIN` で起動し、パスワードは端末のプロンプトで入力します。
 
@@ -332,23 +332,17 @@ Ansible が `/home/opc/projects/apex-study` と、その中の `AGENTS.md` を o
 
 **Grok Build自身によるひな形生成・構文検証は `sql -L /nolog` で行えます。Workspace名、パスワード、SQLcl保存接続はこの工程では不要です。** Workspaceは初回準備で作成し、反映先は既存設定・DB接続先から解決します。初回準備で手動接続に成功しても、Grok Buildが再利用できる保存接続が作られるわけではありません。DB反映の認証や対象を解決できない場合は、その工程を未実行として報告します。
 
-初回準備とOCI Generative AIの設定が済んだら、VMのBashで次を実行し、作りたいアプリを伝えてください。Resource Managerにも `grok_start_command` として出力します。Workspace名をプロンプトで質問し直すことはしません。
+初回準備が済んだら、VM の端末で次のコマンドを実行してください。
 
 ```bash
-source /etc/profile.d/apexlang.sh
-cd /home/opc/projects/apex-study
-grok
+cd ~/projects/apex-study
+grok --db-session
 ```
 
-開始プロンプトの例です。DBへの接続をアプリ作成の前提にせず、Workspace名も入力しません。
+端末のプロンプトに `APEXLAB` の DB パスワードを入力してから、`/apexlang` で作りたいアプリを伝えてください。パスワードは Grok Build のチャットに入力しません。
 
 ```text
-Oracle公式apexlangスキルを使ってください。
-AGENTS.mdに従ってAPEXlangのアプリを作成してください。
-DBへ接続せずにひな形を生成し、Workspace名は未指定のまま進めてください。
-アプリのaliasはstudyappで、タスクを登録・一覧表示・編集できるアプリにしたいです。
-必要なテーブルはDDLとして作成し、ソースの検証まで進めてください。
-DBへの反映は検証結果を見てから指示します。
+/apexlang アプリのエイリアスを studyapp にして、タスクを登録・一覧表示・編集できるアプリを作成してください。ADB へのインポートと動作確認まで進めてください。
 ```
 
 既に生成したアプリがあれば「対象は `/home/opc/projects/apex-study/testapp`」のように指定します。Grok Buildは実ファイルがある場合に既存アプリを使い、なければDB未接続で新規生成します。`testapp` は配備時に作成されるものではありません。
@@ -513,7 +507,12 @@ apex import -input ./studyapp
 - **Wallet取得失敗**：Applyログで失敗タスクを確認し、IAM反映、対象ADB OCIDに対するWallet取得権限、稼働状態、Internet Gateway経路とHTTPS送信を確認して再Applyします。例外全文やWalletパスワードはログへ出しません。
 - **IAMポリシー名の重複**：旧構成で `PolicyAlreadyExists` が出た場合は、修正版のZIPに差し替え、同じスタックでPlan／Applyします。既存の同名ポリシーを取り込む手順は不要です。
 - **ADBへの接続失敗**：`1522`への送信ルール、Internet Gatewayルート、VMの現在の公開IP /32を含むADB ACL、Wallet、DBユーザー名を確認します。APEXの403等ではブラウザの接続元グローバルIPとACLを確認します。
-- **削除**：Resource ManagerのDestroyは、開発VM経由で自動発行したAPIキーを削除してから、VM、Boot Volume、ADB、ネットワーク、IAM、Generative AI Projectを削除します。選択したコンパートメントはスタックの管理対象外です。DestroyまではVMへの構成用SSH接続を維持してください。DBデータとVM内の学習コードを保存してから実行してください。スタックのレコード削除だけではリソースのDestroyになりません。
+
+### 環境の削除
+
+1. 必要な DB データと VM 内の開発ファイルを保存します。後で削除する Grok 用 API キーの OCID は、Apply の出力 `grok_api_key_id` で確認できます。旧構成では、IAM の `*-grok-key` ポリシーの `request.principal.id` で確認できます。
+2. 旧構成のスタックでは、同じスタックを編集して修正版の構成 ZIP をアップロードします。`Run apply` のチェックを外して保存し、**Destroy** を実行します。Destroy は OCI API で VM、Boot Volume、ADB、ネットワーク、IAM ポリシー、Generative AI Project などを削除します。VM への SSH は不要です。選択済みの既存コンパートメントは残ります。スタックのレコードを削除する場合は、Destroy の成功を確認してから実行します。 [スタックのTerraform構成を更新する手順](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/update-stack-tf-config.htm)
+3. VM で発行した API キーは残るため、Chicago リージョンの **Generative AI → API keys** で、控えた OCID のキーを削除します。Destroy でスタックのキー専用 IAM ポリシーも削除されます。 [Generative AI APIキーの削除手順](https://docs.oracle.com/en-us/iaas/Content/generative-ai/delete-api-key.htm)
 
 ## ソースとローカル検証
 

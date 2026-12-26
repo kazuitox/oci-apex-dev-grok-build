@@ -23,7 +23,7 @@
 
 **初期パスワードは、DB ADMIN・DB APEXLAB・APEX画面用APEXLABですべて同じ。RMで指定したADB ADMINパスワードを使う。** 実値は初期化完了・失敗時にVMから削除する。通常の設定・AGENTS.md・プロンプト・ログ・永続ファイルには含めない。SQLclの保存接続は作成しない。ADB ADMINパスワードは `/home/opc/.apexlang-secrets/` にも置かない。
 
-DBの変更とインポートは対象ADBの解析スキーマ `APEXLAB` で実行する。`grok --db-session` で開始したセッションでは、Grok Build が `adb-sql` にSQLclコマンドを標準入力で渡す。最初に読み取り専用の確認を行う。
+DBの変更とインポートは対象ADBの解析スキーマ `APEXLAB` で実行する。起動時にDB認証をしたセッションでは、Grok Build が `adb-sql` にSQLclコマンドを標準入力で渡す。最初に読み取り専用の確認を行う。
 
 ```bash
 adb-sql <<'SQL'
@@ -34,7 +34,7 @@ SQL
 
 この接続で `APEXLANG_CONNECTED` と `APEXLAB` を確認したら、必要なDBセットアップ、接続ありの検証、インポートを続ける。別のセッションを使う場合は、SQLcl の `connmgr list` で対象のADBとユーザーに対応する保存接続を確認し、`connect -name <接続名>` を使う。Resource Manager のスタック変数や state の参照権限は、接続のために追加しない。
 
-利用できる接続がなければ、利用者に `grok --db-session` で起動し直して端末のプロンプトにDBパスワードを入力するよう依頼する。アプリのソースを保持し、認証後は未実行の工程から再開する。パスワードは起動中のセッションで `adb-sql` が使う。チャットへの入力や、資格情報を扱う内部ファイルの読み取り・表示は行わない。
+利用できる接続がなければ、利用者に開発ディレクトリで `grok` を起動し直し、端末のプロンプトにDBパスワードを入力するよう依頼する。APEXが手動で初期化された場合は `grok --db-session` で認証を指定する。アプリのソースを保持し、認証後は未実行の工程から再開する。パスワードは起動中のセッションで `adb-sql` が使う。チャットへの入力や、資格情報を扱う内部ファイルの読み取り・表示は行わない。
 
 Workspace名・解析スキーマ名・APEX画面用ユーザー名は `APEXLAB` と確定している。これらの名前をユーザーへ質問しない。名前だけを根拠に、接続や初期設定まで完了したと判断しない。
 
@@ -70,7 +70,7 @@ Workspace名を `なし`、`none` 等で埋めない。既定は実際に作成�
 | DB構成 | `/etc/apexlang/config.json` の `adb_ocid`、`adb_name`、`region`、`auto_wallet` |
 | SQL接続サービス | 設定ファイルの `adb_name` に `_low` を付ける |
 | Wallet | `/home/opc/.adb/wallet.zip`。opc所有、0600。DBユーザーの作成やパスワード認証を代替しない |
-| Grok BuildによるDB操作 | `grok --db-session` で認証し、Grok Build が `adb-sql` でSQLclを実行する |
+| Grok BuildによるDB操作 | `grok` の起動時に認証し、Grok Build が `adb-sql` でSQLclを実行する |
 | 手動の対話DB接続 | `adb-connect APEXLAB` |
 | SQLcl | `/usr/local/bin/sql` → `/opt/apexlang/sqlcl`。構築時の指定は26.2.2.233.1901 |
 | Java | `/usr/java/jdk-21`、JDK 21 |

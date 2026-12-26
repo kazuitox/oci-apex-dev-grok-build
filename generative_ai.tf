@@ -64,7 +64,6 @@ resource "oci_identity_policy" "grok_key" {
   statements = [
     "Allow any-user to manage generative-ai-response in compartment id ${var.compartment_ocid} where all {request.principal.type = 'generativeaiapikey', request.principal.id = '${coalesce(local.grok_key_id, "missing")}'}",
     "Allow any-user to manage generative-ai-apikey in compartment id ${var.compartment_ocid} where all {request.instance.id = '${oci_core_instance.dev.id}', target.resource.id = '${coalesce(local.grok_key_id, "missing")}', request.operation = 'RenewApiKey'}",
-    "Allow any-user to {GENERATIVE_AI_APIKEY_DELETE} in compartment id ${var.compartment_ocid} where all {request.instance.id = '${oci_core_instance.dev.id}', target.resource.id = '${coalesce(local.grok_key_id, "missing")}'}",
   ]
   freeform_tags = local.tags
 
@@ -73,37 +72,5 @@ resource "oci_identity_policy" "grok_key" {
       condition     = length(local.grok_key_ids) == 1
       error_message = "Grok Build用のAPIキーを一意に確認できません。VMの構成処理とGenerative AI APIキーの一覧を確認してください。"
     }
-  }
-}
-
-# Preserve the maintenance policy and SSH path until the API key is deleted.
-resource "terraform_data" "grok_key_cleanup" {
-  depends_on = [oci_identity_policy.grok_key, oci_resourcemanager_private_endpoint.provisioner]
-  input = {
-    host           = data.oci_resourcemanager_private_endpoint_reachable_ip.vm.ip_address
-    ssh_key        = tls_private_key.provisioner.private_key_openssh
-    region         = local.grok_config.region
-    compartment_id = local.grok_config.compartment_id
-    project_id     = local.grok_config.project_id
-    key_id         = local.grok_key_id
-  }
-  triggers_replace = {
-    instance = oci_core_instance.dev.id
-    project  = oci_generative_ai_project.grok.id
-    key      = local.grok_key_id
-  }
-  connection {
-    type        = "ssh"
-    host        = self.input.host
-    user        = "opc"
-    agent       = false
-    private_key = self.input.ssh_key
-    timeout     = "5m"
-  }
-  provisioner "remote-exec" {
-    when = destroy
-    inline = [
-      "if [ -x /opt/apexlang/apex-grok ] && [ -x /opt/apexlang/venv/bin/python ] && [ -f /etc/apexlang/grok.json ]; then /opt/apexlang/apex-grok --remove-managed-keys ${self.input.region} ${self.input.compartment_id} ${self.input.project_id} ${lookup(self.input, "key_id", "")}; fi",
-    ]
   }
 }

@@ -165,6 +165,7 @@ outputGroups:
       - deployment_mode
       - next_steps
       - grok_start_command
+      - grok_api_key_id
       - provisioning_status
 outputs:
   deployment_region:
@@ -209,6 +210,9 @@ outputs:
   grok_start_command:
     type: copyableString
     title: VMでのGrok Build起動コマンド
+  grok_api_key_id:
+    type: copyableString
+    title: Grok用APIキーのOCID（削除時に使用）
   provisioning_status:
     type: string
     title: Ansible構成結果

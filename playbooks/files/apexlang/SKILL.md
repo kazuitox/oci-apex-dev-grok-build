@@ -7,7 +7,7 @@ description: OCI の開発環境で APEXlang アプリを作成・修正し、AD
 
 `/apexlang` にアプリの作成・修正を依頼されたら、`/home/opc/projects/apex-study/AGENTS.md` を読み、実装から動作確認まで同じ依頼の中で実行する。コマンド例は Grok Build が実行するために使う。
 
-1. 依頼から対象アプリと実行先を特定する。`grok --db-session` で起動した場合は `adb-sql` に読み取り専用 SQL を渡し、接続を確認する。配備済みの既定の Workspace と解析スキーマは `APEXLAB`。
+1. 依頼から対象アプリと実行先を特定する。`adb-sql` に読み取り専用 SQL を渡し、起動時に認証した DB セッションで接続できることを確認する。配備済みの既定の Workspace と解析スキーマは `APEXLAB`。
 2. APEXlang のソースと必要な DB セットアップ SQL を作成・検証する。
 3. 対象 ADB に接続して必要な DB セットアップを適用し、SQLcl で `apex import` を実行する。DB セッションがある場合は `adb-sql` に一連の SQLcl コマンドを渡す。修正と再試行では、対象 Workspace で確認した同じアプリ ID を使う。
 4. インポート結果を確認して実行 URL を開き、主要機能を試す。問題を修正したら、同じアプリに反映して再確認する。

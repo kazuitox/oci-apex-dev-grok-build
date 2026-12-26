@@ -19,7 +19,7 @@ def main():
     argparse.ArgumentParser(description=__doc__).parse_args()
     session = os.environ.get("APEXLANG_SQLCL_SESSION", "")
     if not re.fullmatch(r"/proc/[1-9][0-9]*/fd/[0-9]+", session):
-        sys.exit("No database session. Start Grok with grok --db-session.")
+        sys.exit("No database session. Start grok in the APEX workspace and authenticate at the terminal. Use grok --db-session to request authentication explicitly.")
     try:
         if not os.readlink(session).startswith("/memfd:apexlang-sqlcl"):
             sys.exit("Invalid APEXLAB database session.")

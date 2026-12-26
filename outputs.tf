@@ -63,6 +63,12 @@ output "grok_start_command" {
   depends_on  = [oci_identity_policy.grok_key]
 }
 
+output "grok_api_key_id" {
+  description = "ChicagoのGenerative AIで手動削除するGrok用APIキーのOCID"
+  value       = local.grok_key_id
+  depends_on  = [oci_identity_policy.grok_key]
+}
+
 output "wallet_iam_enabled" {
   value = var.create_wallet_iam
 }

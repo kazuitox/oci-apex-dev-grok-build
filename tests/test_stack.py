@@ -371,6 +371,10 @@ model = "personal-model"
         ):
             run.return_value.returncode = 0
             self.assertEqual(self.launcher.launch_with_database_session(["grok", "-m", "grok-4.7"], {}), 0)
+            login, launch = run.call_args_list
+            self.assertEqual(login.args[0], ["/usr/local/bin/adb-sql"])
+            self.assertEqual(login.kwargs["input"], "select user from dual;\n")
+            self.assertEqual(login.kwargs["env"], launch.kwargs["env"])
             args, kwargs = run.call_args
             self.assertEqual(args[0][:2], ["grok", "--leader-socket"])
             self.assertEqual(args[0][3:], ["-m", "grok-4.7"])
@@ -378,6 +382,48 @@ model = "personal-model"
             self.assertNotIn(secret, repr(run.call_args))
             handle.seek(0)
             self.assertEqual(handle.read(), secret.encode())
+
+    def test_interactive_lab_start_uses_database_session_by_default(self):
+        workspace = self.home / "projects/apex-study"
+        workspace.mkdir(parents=True)
+        wallet_file = self.home / ".adb/wallet.zip"
+        wallet_file.parent.mkdir()
+        wallet_file.touch()
+        config = self.home / "adb.json"
+        ready = self.home / "apex-ready.json"
+        adb = {"adb_ocid": "ocid1.autonomousdatabase.example", "adb_name": "lab"}
+        config.write_text(json.dumps(dict(adb, initialize_apex=True)))
+        ready.write_text(json.dumps(dict(adb, schema="APEXLAB", database_login_verified=True)))
+        for cwd, options, tty, expect_session in (
+            (self.home, [], True, True),
+            (workspace, ["--trust"], True, True),
+            (workspace, ["--no-db-session"], True, False),
+            (workspace, ["models"], True, False),
+            (workspace, [], False, False),
+            (workspace.parent, [], True, False),
+        ):
+            with (
+                self.subTest(cwd=cwd, options=options, tty=tty),
+                mock.patch.object(Path, "cwd", return_value=cwd),
+                mock.patch.object(sys, "argv", ["grok", *options]),
+                mock.patch.object(sys.stdin, "isatty", return_value=tty),
+                mock.patch.object(self.launcher, "APEX_CONFIG", config),
+                mock.patch.object(self.launcher, "APEX_READY", ready),
+                mock.patch.object(self.launcher, "managed_key", return_value=("test-only-key", False)),
+                mock.patch.object(os, "chdir"),
+                mock.patch.object(os, "execve") as execve,
+                mock.patch.object(self.launcher, "launch_with_database_session", return_value=0) as launch,
+            ):
+                if expect_session:
+                    with self.assertRaises(SystemExit) as result:
+                        self.launcher.main()
+                    self.assertEqual(result.exception.code, 0)
+                    launch.assert_called_once()
+                    execve.assert_not_called()
+                else:
+                    self.launcher.main()
+                    execve.assert_called_once()
+                    launch.assert_not_called()
 
     def test_expired_secret_is_renewed_on_the_same_oci_key(self):
         self.directory.mkdir(parents=True)
@@ -1079,6 +1125,18 @@ class DatabaseSessionTests(unittest.TestCase):
 
 
 class SourceTests(unittest.TestCase):
+    def test_no_destroy_time_ssh_provisioner(self):
+        for path in sorted(ROOT.glob("*.tf")):
+            with self.subTest(file=path.name), path.open() as stream:
+                config = hcl2.load(stream)
+                for block in config.get("resource", []):
+                    for instances in block.values():
+                        for resource in instances.values():
+                            for provisioner in resource.get("provisioner", []):
+                                for kind, options in provisioner.items():
+                                    if kind.strip('"') == "remote-exec":
+                                        self.assertNotIn("destroy", str(options.get("when", "")))
+
     def test_adb_uses_paid_ecpu_capacity(self):
         with (ROOT / "database.tf").open() as stream:
             adb = hcl2.load(stream)["resource"][0]['"oci_database_autonomous_database"']['"lab"']

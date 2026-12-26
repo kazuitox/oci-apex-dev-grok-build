@@ -17,6 +17,8 @@ import oci
 import tomlkit
 
 MANAGED_CONFIG = Path("/etc/apexlang/grok.json")
+APEX_CONFIG = Path("/etc/apexlang/config.json")
+APEX_READY = Path("/var/lib/apexlang/apex-ready.json")
 
 
 def write_private_file(path, content):
@@ -106,15 +108,6 @@ def key_client(region):
     )
 
 
-def delete_key(client, compartment, key_id):
-    try:
-        client.delete_api_key(key_id)
-    except oci.exceptions.ServiceError as exc:
-        # OCI can also return 404 when the caller lacks deletion permission.
-        if exc.status != 404 or client.list_api_keys(compartment, id=key_id).data.items:
-            raise
-
-
 def find_keys(client, compartment, display_name):
     result = oci.pagination.list_call_get_all_results(
         client.list_api_keys, compartment, display_name=display_name
@@ -173,6 +166,20 @@ def managed_key(directory, settings, prepare):
     return item.key, True
 
 
+def database_is_ready(home):
+    if not (home / ".adb/wallet.zip").is_file():
+        return False
+    try:
+        config = json.loads(APEX_CONFIG.read_text())
+        ready = json.loads(APEX_READY.read_text())
+        return (config.get("initialize_apex") is True and
+                ready["adb_ocid"] == config["adb_ocid"] and
+                ready["adb_name"] == config["adb_name"] and
+                ready["schema"] == "APEXLAB" and ready["database_login_verified"] is True)
+    except (OSError, ValueError, KeyError, AttributeError):
+        return False
+
+
 def launch_with_database_session(command, env):
     if not sys.stdin.isatty():
         sys.exit("Start grok --db-session from an interactive terminal as opc.")
@@ -194,6 +201,10 @@ def launch_with_database_session(command, env):
         del password
         session = f"/proc/{os.getpid()}/fd/{secret.fileno()}"
         env = dict(env, APEXLANG_SQLCL_SESSION=session)
+        # Fail at startup if the login fails, before Grok can start an app task.
+        check = subprocess.run(["/usr/local/bin/adb-sql"], input="select user from dual;\n", text=True, env=env)
+        if check.returncode:
+            sys.exit("APEXLAB login failed. Check the password and ADB connection, then restart grok.")
         with tempfile.TemporaryDirectory(prefix="apex-grok-") as runtime:
             # A dedicated leader inherits this session's environment on every launch.
             result = subprocess.run([command[0], "--leader-socket", f"{runtime}/grok.sock", *command[1:]], env=env)
@@ -202,10 +213,13 @@ def launch_with_database_session(command, env):
 
 def main():
     native_command = Path(sys.argv[0]).name == "grok"
-    cli = Path.home() / ".local/bin/grok"
+    home = Path.home()
+    workspace = home / "projects/apex-study"
+    cli = home / ".local/bin/grok"
     cli_args = sys.argv[1:] if native_command else []
-    use_database_session = cli_args[:1] == ["--db-session"]
-    if use_database_session:
+    database_flag = None
+    if cli_args and cli_args[0] in ("--db-session", "--no-db-session"):
+        database_flag = cli_args[0]
         cli_args = cli_args[1:]
     if cli_args in (["--version"], ["-V"], ["--help"], ["-h"]):
         os.execve(cli, [str(cli), *cli_args], os.environ)
@@ -215,25 +229,13 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--configure", action="store_true", help="refresh the Grok profile")
     action.add_argument("--prepare", action="store_true", help=argparse.SUPPRESS)
-    action.add_argument("--remove-managed-keys", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args([] if native_command else None)
     os.umask(0o077)
-    directory = Path.home() / ".local/share/apexlang/grok"
+    directory = home / ".local/share/apexlang/grok"
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         with (directory / "api-key.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if args.remove_managed_keys:
-                region, compartment, project, *key_ids = args.remove_managed_keys
-                client = key_client(region)
-                if not key_ids:
-                    # The previous Terraform state passes the project rather than the key OCID.
-                    legacy_name = f"apex-grok-{project.rsplit('.', 1)[-1][-24:]}"
-                    key_ids = [key.id for key in find_keys(client, compartment, legacy_name)]
-                for key_id in key_ids:
-                    delete_key(client, compartment, key_id)
-                (directory / "api-key.json").unlink(missing_ok=True)
-                return
             if MANAGED_CONFIG.exists():
                 settings = json.loads(MANAGED_CONFIG.read_text())
                 profile_changed = configure_managed(directory, settings)
@@ -256,9 +258,15 @@ def main():
     if not key.strip():
         sys.exit("An OCI Generative AI API key is required")
     env = dict(os.environ, GROK_HOME=str(directory), OCI_GENAI_API_KEY=key)
-    if not native_command or (not cli_args and Path.cwd() == Path.home()):
-        os.chdir(Path.home() / "projects/apex-study")
-    if use_database_session:
+    default_interactive = native_command and cli_args in ([], ["--trust"])
+    cwd = Path.cwd()
+    open_workspace = not native_command or (default_interactive and cwd == home)
+    if open_workspace:
+        os.chdir(workspace)
+    if database_flag == "--db-session" or (
+        database_flag is None and default_interactive and sys.stdin.isatty() and
+        (open_workspace or cwd.is_relative_to(workspace)) and database_is_ready(home)
+    ):
         sys.exit(launch_with_database_session([str(cli), *cli_args], env))
     os.execve(cli, [str(cli), *cli_args], env)
 
